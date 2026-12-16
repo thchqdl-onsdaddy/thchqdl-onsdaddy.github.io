@@ -386,8 +386,8 @@ input,select,textarea{font-size:16px;}
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   font-variant-numeric:tabular-nums;
 }
-.transit-card .tc-actions{display:flex;flex-direction:column;gap:5px;flex:none;}
-.transit-card .tc-actions .bc-btn{white-space:nowrap;text-align:center;}
+.transit-card .tc-actions{display:grid;gap:5px;flex:none;min-width:66px;}
+.transit-card .tc-actions .bc-btn{white-space:nowrap;text-align:center;width:100%;}
 .bc-btn-strong{background:var(--ink);border-color:var(--ink);color:#FDF7EC;}
 .bc-btn-strong:active{opacity:.86;}
 
