@@ -1071,3 +1071,19 @@ input,select,textarea{font-size:16px;}
 }
 .day-map-empty span{font-size:30px;line-height:1;}
 #day-map-frame{display:block;width:100%;height:200px;border:0;border-radius:12px;margin-top:12px;background:#EFE7DA;}
+
+/* ================= v1.7.0 · 숙소 체크인 마커 · 동선 다시 맞추기 · 호텔 핀 ================= */
+.base-card .bc-actions{display:flex;flex-direction:column;gap:5px;flex:none;}
+.bc-btn-reopt{font-size:10.5px;padding:5px 8px;white-space:nowrap;}
+.transit-card .tc-actions .bc-btn-reopt{font-size:10px;padding:5px 6px;}
+.checkin-marker{position:relative;margin:2px 0 10px;display:flex;align-items:flex-start;}
+.checkin-marker .checkin-time{position:absolute;left:-58px;top:9px;width:34px;text-align:right;font-size:10.5px;font-weight:800;color:var(--terracotta-deep);letter-spacing:-.2px;font-variant-numeric:tabular-nums;}
+.checkin-marker .checkin-dot{position:absolute;left:-18px;top:4px;width:20px;height:20px;border-radius:50%;background:#5B7F8C;border:2px solid #FFF8EE;display:grid;place-items:center;font-size:10px;z-index:1;box-shadow:0 3px 8px -3px rgba(42,33,28,.45);}
+.checkin-card{flex:1;min-width:0;background:rgba(91,127,140,.1);border:1px dashed rgba(91,127,140,.55);border-radius:12px;padding:8px 11px;color:#3F5560;}
+.checkin-card b{display:block;font-size:12px;font-weight:800;letter-spacing:-.2px;line-height:1.35;}
+.checkin-card span{display:block;margin-top:2px;font-size:10.5px;font-weight:600;line-height:1.45;word-break:keep-all;color:#526B76;}
+.day-map-hotel-marker{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:10px;background:#5B7F8C;border:2.5px solid #FFF8EE;box-shadow:0 4px 10px -3px rgba(42,33,28,.55);font-size:15px;line-height:1;}
+.day-map-leaflet-hotel-icon{background:transparent;border:0;}
+.day-map-svg .dm-hotel-pin{pointer-events:none;}
+.day-map-svg .dm-hotel-label{font-family:var(--font-sans);}
+.day-map-hotel-line{margin-top:8px;font-size:10.5px;font-weight:700;color:#3F5560;background:rgba(91,127,140,.1);border:1px dashed rgba(91,127,140,.45);border-radius:9px;padding:6px 9px;line-height:1.45;word-break:keep-all;}

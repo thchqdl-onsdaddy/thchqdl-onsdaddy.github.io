@@ -257,6 +257,266 @@
     return { key: hit.key, dest: { name: c.name === '경기·수원' ? '수원' : c.name, lat: c.lat, lng: c.lng, island: !!c.island, railFactor: c.railFactor || 1 } };
   }
 
+  /* ---------------- 위치 좌표 리졸버 (출발지·숙소·도착 허브) ---------------- */
+  const ORIGIN_CITIES = (function () {
+    const out = {};
+    Object.keys(TRANSIT_CITIES).forEach((key) => {
+      const c = TRANSIT_CITIES[key];
+      out[key] = { name: c.name, lat: c.lat, lng: c.lng, aliases: [c.name].concat(c.aliases || []) };
+    });
+    return out;
+  })();
+
+  const LOCATION_HUBS = {
+    jeju: [
+      { keys: ['제주공항', '제주 국제공항', '공항', '제주시', '용담', '노형', '제주시청'], lat: 33.5104, lng: 126.4913, label: '제주공항·제주시' },
+      { keys: ['애월', '한담', '곽지'], lat: 33.4622, lng: 126.3110, label: '애월' },
+      { keys: ['한림', '협재', '금능'], lat: 33.3943, lng: 126.2396, label: '한림·협재' },
+      { keys: ['중문', '베니키아', '히든클리프', '히든 클리프', '천제연', '색달', '대포'], lat: 33.2498, lng: 126.4167, label: '중문' },
+      { keys: ['서귀포', '푸른호텔', '푸른 호텔', '매일올레', '천지연', '서호동'], lat: 33.2530, lng: 126.5596, label: '서귀포' },
+      { keys: ['성산', '일출봉', '우도', '섭지코지'], lat: 33.4585, lng: 126.9425, label: '성산' },
+      { keys: ['표선', '남원'], lat: 33.3265, lng: 126.8328, label: '표선' }
+    ],
+    gangneung: [
+      { keys: ['강릉역', '강릉역사', 'ktx 강릉'], lat: 37.7638, lng: 128.8990, label: '강릉역' },
+      { keys: ['경포', '강문', '사천'], lat: 37.7956, lng: 128.9078, label: '경포' },
+      { keys: ['안목', '커피거리'], lat: 37.7720, lng: 128.9472, label: '안목' },
+      { keys: ['주문진', '정동진'], lat: 37.8939, lng: 128.8235, label: '주문진' }
+    ],
+    busan: [
+      { keys: ['부산역', 'ktx 부산'], lat: 35.1152, lng: 129.0422, label: '부산역' },
+      { keys: ['해운대', '센텀'], lat: 35.1587, lng: 129.1604, label: '해운대' },
+      { keys: ['광안리', '광안'], lat: 35.1532, lng: 129.1187, label: '광안리' },
+      { keys: ['서면', '전포'], lat: 35.1578, lng: 129.0600, label: '서면' },
+      { keys: ['남포', '자갈치', '국제시장', '원도심'], lat: 35.0975, lng: 129.0305, label: '남포·자갈치' },
+      { keys: ['기장', '송정', '해동용궁사'], lat: 35.2446, lng: 129.2223, label: '기장' }
+    ],
+    gyeongju: [
+      { keys: ['신경주역', '경주역', '신경주', 'ktx'], lat: 35.7981, lng: 129.1396, label: '신경주역' },
+      { keys: ['황리단길', '첨성대', '대릉원', '동궁'], lat: 35.8377, lng: 129.2096, label: '황리단길·첨성대' },
+      { keys: ['보문'], lat: 35.8390, lng: 129.2820, label: '보문' }
+    ],
+    yeosu: [
+      { keys: ['여수엑스포역', '엑스포역', '여수역'], lat: 34.7530, lng: 127.7485, label: '여수엑스포역' },
+      { keys: ['돌산', '해상케이블카', '케이블카'], lat: 34.7320, lng: 127.7448, label: '돌산·해상케이블카' }
+    ],
+    jeonju: [
+      { keys: ['전주역'], lat: 35.8495, lng: 127.1618, label: '전주역' },
+      { keys: ['한옥마을'], lat: 35.8150, lng: 127.1526, label: '한옥마을' }
+    ],
+    osaka: [
+      { keys: ['간사이공항', '간사이', 'kansai', 'kix'], lat: 34.4320, lng: 135.2304, label: '간사이공항' },
+      { keys: ['난바', '도톤보리', '신사이바시'], lat: 34.6687, lng: 135.5013, label: '난바·도톤보리' },
+      { keys: ['우메다'], lat: 34.7025, lng: 135.4959, label: '우메다' }
+    ],
+    tokyo: [
+      { keys: ['나리타공항', '나리타', 'narita', 'nrt'], lat: 35.7720, lng: 140.3929, label: '나리타공항' },
+      { keys: ['하네다공항', '하네다', 'haneda', 'hnd'], lat: 35.5494, lng: 139.7798, label: '하네다공항' },
+      { keys: ['신주쿠'], lat: 35.6896, lng: 139.7006, label: '신주쿠' },
+      { keys: ['시부야'], lat: 35.6580, lng: 139.7016, label: '시부야' },
+      { keys: ['우에노'], lat: 35.7141, lng: 139.7774, label: '우에노' },
+      { keys: ['아사쿠사'], lat: 35.7148, lng: 139.7967, label: '아사쿠사' }
+    ]
+  };
+
+  const ARRIVAL_HUBS = {
+    jeju: { lat: 33.5104, lng: 126.4913, label: '제주공항' },
+    gangneung: { lat: 37.7638, lng: 128.8990, label: '강릉역' },
+    busan: { lat: 35.1152, lng: 129.0422, label: '부산역' },
+    gyeongju: { lat: 35.7981, lng: 129.1396, label: '신경주역' },
+    yeosu: { lat: 34.7530, lng: 127.7485, label: '여수엑스포역' },
+    jeonju: { lat: 35.8495, lng: 127.1618, label: '전주역' },
+    osaka: { lat: 34.4320, lng: 135.2304, label: '간사이공항' },
+    tokyo: { lat: 35.5494, lng: 139.7798, label: '하네다공항' }
+  };
+
+  const normPlaceText = (s) => String(s == null ? '' : s).toLowerCase().replace(/\s+/g, '');
+
+  /* resolveLocationCoords(text, destKey) -> { lat, lng, label } | null */
+  function resolveLocationCoords(text, destKey) {
+    const raw = String(text == null ? '' : text).trim();
+    if (!raw) return null;
+    const norm = normPlaceText(raw);
+    const matchEntries = (list) => {
+      let best = null, bestScore = -1;
+      (list || []).forEach((entry) => {
+        (entry.keys || []).forEach((k) => {
+          const kk = normPlaceText(k);
+          if (!kk) return;
+          let score = -1;
+          if (norm === kk) score = 10000 + kk.length;
+          else if (norm.indexOf(kk) !== -1) score = kk.length;
+          if (score > bestScore) { bestScore = score; best = entry; }
+        });
+      });
+      return best;
+    };
+    const lists = [];
+    if (destKey && LOCATION_HUBS[destKey]) lists.push(LOCATION_HUBS[destKey]);
+    Object.keys(LOCATION_HUBS).forEach((k) => { if (k !== destKey) lists.push(LOCATION_HUBS[k]); });
+    for (let i = 0; i < lists.length; i++) {
+      const hit = matchEntries(lists[i]);
+      if (hit) return { lat: hit.lat, lng: hit.lng, label: hit.label };
+    }
+    let cityBest = null, cityScore = -1;
+    Object.keys(ORIGIN_CITIES).forEach((key) => {
+      const c = ORIGIN_CITIES[key];
+      (c.aliases || [c.name]).forEach((al) => {
+        const a = normPlaceText(al);
+        if (!a) return;
+        let score = -1;
+        if (norm === a) score = 10000 + a.length;
+        else if (norm.indexOf(a) !== -1) score = a.length;
+        if (score > cityScore) { cityScore = score; cityBest = c; }
+      });
+    });
+    if (cityBest) return { lat: cityBest.lat, lng: cityBest.lng, label: cityBest.name };
+    return null;
+  }
+
+  function spotHasCoords(s) {
+    if (!s) return false;
+    if (s.lat == null || s.lng == null || s.lat === '' || s.lng === '') return false;
+    const lat = Number(s.lat), lng = Number(s.lng);
+    return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+  }
+
+  function ensureBaseCoords(trip) {
+    if (!trip || !trip.base || !trip.base.name) return null;
+    const b = trip.base;
+    if (spotHasCoords(b)) return { lat: Number(b.lat), lng: Number(b.lng), name: b.name, label: b.label || '' };
+    const res = resolveLocationCoords(`${b.name} ${b.addr || ''}`, trip.destKey);
+    if (!res) return null;
+    b.lat = res.lat;
+    b.lng = res.lng;
+    b.label = res.label;
+    return { lat: res.lat, lng: res.lng, name: b.name, label: res.label };
+  }
+
+  function baseAnchor(trip) {
+    const b = ensureBaseCoords(trip);
+    return b ? { lat: b.lat, lng: b.lng, label: b.label || '', name: b.name } : null;
+  }
+
+  function migrateBaseCoords() {
+    let changed = false;
+    (state.trips || []).forEach((t) => {
+      if (!t || !t.base || !t.base.name) return;
+      if (spotHasCoords(t.base)) return;
+      if (ensureBaseCoords(t)) changed = true;
+    });
+    if (changed) save();
+  }
+
+  function arrivalAnchorFor(trip) {
+    const tr = trip ? getTransit(trip) : null;
+    if (!tr || !tr.origin) return null;
+    const oh = lookupTransitCity(tr.origin);
+    if (!oh) return null;
+    const destKey = trip.destKey || '';
+    let hub = ARRIVAL_HUBS[destKey] ? { lat: ARRIVAL_HUBS[destKey].lat, lng: ARRIVAL_HUBS[destKey].lng, label: ARRIVAL_HUBS[destKey].label } : null;
+    if (destKey === 'tokyo' && hub) {
+      const txt = `${tr.ref || ''} ${tr.memo || ''}`;
+      if (/나리타|narita|NRT/i.test(txt)) hub = { lat: 35.7720, lng: 140.3929, label: '나리타공항' };
+    }
+    const origin = { lat: oh.city.lat, lng: oh.city.lng, label: oh.city.name };
+    if (!hub) return (oh.key === destKey) ? origin : null;
+    const dist = haversine(origin, hub);
+    if (oh.key === destKey || dist < 30000) return origin;
+    if (tr.mode === 'car' && dist < 80000) return origin;
+    return hub;
+  }
+
+  function nearestNeighborOrder(spots, start) {
+    const list = Array.isArray(spots) ? spots.slice() : [];
+    if (!spotHasCoords(start)) return list;
+    const geo = list.filter(spotHasCoords);
+    const noGeo = list.filter((s) => !spotHasCoords(s));
+    if (geo.length < 2) return list;
+    const remaining = geo.slice();
+    const out = [];
+    let cur = { lat: Number(start.lat), lng: Number(start.lng) };
+    while (remaining.length) {
+      let bi = 0, bd = Infinity;
+      for (let i = 0; i < remaining.length; i++) {
+        const d = haversine(cur, remaining[i]);
+        if (d < bd) { bd = d; bi = i; }
+      }
+      const pick = remaining.splice(bi, 1)[0];
+      out.push(pick);
+      cur = { lat: Number(pick.lat), lng: Number(pick.lng) };
+    }
+    return out.concat(noGeo);
+  }
+
+  function orderDay1WithCheckin(day, anchor, hotel, checkinMin) {
+    const list = Array.isArray(day.spots) ? day.spots : [];
+    const geo = list.filter(spotHasCoords);
+    const noGeo = list.filter((s) => !spotHasCoords(s));
+    if (!geo.length) return { spots: list, split: 0 };
+    const startMin = dayStartMin(day, 0);
+    const startPt = spotHasCoords(anchor) ? anchor : (spotHasCoords(hotel) ? hotel : geo[0]);
+    const remaining = geo.slice();
+    const pre = [];
+    let curPt = startPt;
+    let curEnd = startMin;
+    let prevSpot = null;
+    while (remaining.length) {
+      const byDist = remaining.map((s, i) => ({ s, i, d: haversine(curPt, s) })).sort((a, b) => a.d - b.d || a.i - b.i);
+      let picked = null;
+      for (let k = 0; k < byDist.length; k++) {
+        const cand = byDist[k].s;
+        const arrive = prevSpot ? curEnd + travelMin(prevSpot, cand) : startMin;
+        const end = arrive + (Number(cand.min) || 60);
+        if (end + travelMin(cand, hotel) <= checkinMin) {
+          picked = { s: cand, end };
+          break;
+        }
+      }
+      if (!picked) break;
+      pre.push(picked.s);
+      remaining.splice(remaining.indexOf(picked.s), 1);
+      curEnd = picked.end;
+      curPt = { lat: Number(picked.s.lat), lng: Number(picked.s.lng) };
+      prevSpot = picked.s;
+    }
+    const post = nearestNeighborOrder(remaining, hotel);
+    return { spots: pre.concat(post, noGeo), split: pre.length };
+  }
+
+  /* reoptimizeTripRoute(trip)
+     IMPORTANT: call ONLY from explicit user actions (hotel modal save, transit modal save,
+     or the 🔄 동선 다시 맞추기 button). Never from load / render / manual edit handlers. */
+  function reoptimizeTripRoute(trip) {
+    if (!trip || !Array.isArray(trip.days) || !trip.days.length) return trip;
+    const hotel = baseAnchor(trip);
+    const anchor = arrivalAnchorFor(trip);
+    const checkinMin = trip.base && trip.base.name ? parseTimeMin(trip.base.checkin) : null;
+    const d0 = trip.days[0];
+    if (d0 && Array.isArray(d0.spots)) {
+      if (hotel && checkinMin != null) {
+        const startPt = anchor || (spotHasCoords(d0.spots[0]) ? d0.spots[0] : hotel);
+        const out = orderDay1WithCheckin(d0, startPt, hotel, checkinMin);
+        d0.spots = out.spots;
+        trip.checkinSplit = out.split;
+      } else if (anchor && d0.spots.length > 1) {
+        d0.spots = nearestNeighborOrder(d0.spots, anchor);
+        delete trip.checkinSplit;
+      } else {
+        delete trip.checkinSplit;
+      }
+    }
+    if (hotel) {
+      for (let i = 1; i < trip.days.length; i++) {
+        const day = trip.days[i];
+        if (day && Array.isArray(day.spots) && day.spots.length > 1) {
+          day.spots = nearestNeighborOrder(day.spots, hotel);
+        }
+      }
+    }
+    return trip;
+  }
+
   function transitDaySpan(days) {
     let day1Start = DEFAULT_DAY_START_DAY1;
     let lastEnd = 18 * 60;
@@ -449,6 +709,9 @@
     });
   }
   window.recommendTransit = recommendTransit;
+  window.resolveLocationCoords = resolveLocationCoords;
+  window.reoptimizeTripRoute = reoptimizeTripRoute;
+  window.ORIGIN_CITIES = ORIGIN_CITIES;
 
   /* ---------------- 저장소 ---------------- */
   const STORE_KEY = 'tripmate.v1';
@@ -1060,9 +1323,11 @@
     }
     const recoBadge = rec && rec.ok && tr && tr.mode !== rec.mode ? `<span class="tc-badge tc-badge-reco">✨ 추천 ${esc(rec.modeLabel)}</span>` : '';
     const actions = hasOrigin
-      ? `<button type="button" class="bc-btn" data-trip-act="transit">수정</button>
+      ? `<button type="button" class="bc-btn bc-btn-reopt" data-trip-act="reopt">🔄 동선 다시 맞추기</button>
+         <button type="button" class="bc-btn" data-trip-act="transit">수정</button>
          <button type="button" class="bc-btn bc-btn-strong" data-trip-act="transit-route">경로·예매</button>`
-      : `<button type="button" class="bc-btn bc-btn-reco" data-trip-act="transit-auto">최적 교통편 추천</button>
+      : `<button type="button" class="bc-btn bc-btn-reopt" data-trip-act="reopt">🔄 동선 다시 맞추기</button>
+         <button type="button" class="bc-btn bc-btn-reco" data-trip-act="transit-auto">최적 교통편 추천</button>
          <button type="button" class="bc-btn" data-trip-act="transit">등록</button>
          <button type="button" class="bc-btn bc-btn-strong" data-trip-act="transit-route">경로·예매</button>`;
     const icon = mode ? mode.ico : (rec && rec.ok ? rec.ico : '🧭');
@@ -1245,6 +1510,16 @@
     const totalCost = tripCostTotal(trip);
     const dd = ddayInfo(trip);
     const styleLabel = (window.TRAVEL_STYLES.find((s) => s.key === trip.style) || {}).label || '';
+    ensureBaseCoords(trip);
+    const baseB = trip.base && trip.base.name ? trip.base : null;
+    const baseSubParts = [];
+    if (baseB) {
+      if (baseB.addr) baseSubParts.push(baseB.addr);
+      if (baseB.checkin) baseSubParts.push(`체크인 ${baseB.checkin}`);
+      if (baseB.label) baseSubParts.push(`📍 ${baseB.label}`);
+      if (!baseSubParts.length) baseSubParts.push('숙소 기준으로 첫 코스 길찾기를 바로 열 수 있어요');
+    } else baseSubParts.push('숙소를 기준으로 첫 코스 길찾기를 바로 열 수 있어요');
+    const baseSub = baseSubParts.join(' · ');
 
     $('#trip-hero').innerHTML = `
       <div class="trip-hero">
@@ -1287,9 +1562,12 @@
         <div class="bc-icon" aria-hidden="true">🏨</div>
         <div class="bc-body">
           <div class="bc-title">${trip.base && trip.base.name ? esc(trip.base.name) : '숙소를 등록해 보세요'}</div>
-          <div class="bc-sub">${trip.base && trip.base.addr ? esc(trip.base.addr) : '숙소를 기준으로 첫 코스 길찾기를 바로 열 수 있어요'}</div>
+          <div class="bc-sub">${esc(baseSub)}</div>
         </div>
-        <button type="button" class="bc-btn" data-trip-act="base">${trip.base && trip.base.name ? '변경' : '등록'}</button>
+        <div class="bc-actions">
+          <button type="button" class="bc-btn bc-btn-reopt" data-trip-act="reopt">🔄 동선 다시 맞추기</button>
+          <button type="button" class="bc-btn" data-trip-act="base">${trip.base && trip.base.name ? '변경' : '등록'}</button>
+        </div>
       </div>`;
 
     const tabs = [`<button type="button" class="day-tab" role="tab" data-day-tab="all" aria-selected="${dayFilter === 'all'}"><b>전체</b><span>${trip.days.length}일</span></button>`]
@@ -1313,16 +1591,46 @@
     });
   }
 
+  /* 일자별 시간표 — 1일차 체크인 시간은 표시상 대기 시간만 반영하고 순서는 절대 바꾸지 않음 */
+  function computeDayTimes(trip, day, idx) {
+    const spots = (day && Array.isArray(day.spots)) ? day.spots : [];
+    const startMin = dayStartMin(day, idx);
+    const normal = computeSchedule(spots, startMin);
+    const base = trip && trip.base ? trip.base : null;
+    const checkinMin = (idx === 0 && base && base.name) ? parseTimeMin(base.checkin) : null;
+    const hotel = checkinMin != null ? baseAnchor(trip) : null;
+    if (checkinMin == null || !hotel) return { times: normal, startMin, checkinMin: null, checkinAt: null };
+    let k;
+    const raw = trip.checkinSplit;
+    if (raw !== undefined && raw !== null && raw !== '' && Number.isFinite(Number(raw))) {
+      k = clamp(Math.round(Number(raw)), 0, spots.length);
+    } else {
+      k = 0;
+      spots.forEach((s, i) => { if (normal[i] + (Number(s.min) || 60) <= checkinMin) k = i + 1; });
+    }
+    const times = [];
+    let cur = startMin;
+    for (let i = 0; i < spots.length; i++) {
+      const s = spots[i];
+      if (i > 0) cur += travelMin(spots[i - 1], s);
+      if (i === k) cur = Math.max(cur, checkinMin + travelMin(hotel, s));
+      times.push(cur);
+      cur += (Number(s.min) || 60);
+    }
+    return { times, startMin, checkinMin, checkinAt: k, hotel };
+  }
+
   function renderDay(trip, day) {
     const idx = trip.days.indexOf(day);
     const startMin = dayStartMin(day, idx);
-    const times = computeSchedule(day.spots, startMin);
+    const sched = computeDayTimes(trip, day, idx);
+    const times = sched.times;
     const baseFirst = trip.base && trip.base.name ? day.spots[0] : null;
     const dayTotal = day.spots.length;
     const dayVisited = day.spots.filter((s) => s.visited).length;
     const dayPct = dayTotal ? Math.round((dayVisited / dayTotal) * 100) : 0;
 
-    const spots = day.spots.map((spot, i) => {
+    const spotCards = day.spots.map((spot, i) => {
       const next = day.spots[i + 1] || null;
       const dist = next ? haversine(spot, next) : 0;
       const mins = next ? travelMin(spot, next) : 0;
@@ -1376,7 +1684,18 @@
           </div>
         </article>
       </div>`;
-    }).join('');
+    });
+    const checkinMarker = sched.checkinMin != null && trip.base ? `
+      <div class="checkin-marker" data-checkin-marker="1">
+        <span class="spot-time checkin-time">${fmtTime(sched.checkinMin)}</span>
+        <span class="checkin-dot" aria-hidden="true">🏨</span>
+        <div class="checkin-card">
+          <b>🏨 체크인 예정 (${esc(trip.base.checkin)})</b>
+          <span>${esc(trip.base.name || '숙소')}${trip.base.addr ? ' · ' + esc(trip.base.addr) : ''}</span>
+        </div>
+      </div>` : '';
+    if (checkinMarker) spotCards.splice(clamp(sched.checkinAt == null ? day.spots.length : sched.checkinAt, 0, day.spots.length), 0, checkinMarker);
+    const spots = spotCards.join('');
 
     const baseRoute = baseFirst ? `
       <div class="base-route" style="margin-bottom:9px;padding-left:2px">
@@ -1415,31 +1734,46 @@
   let dayMapSvgSeq = 0;
   function dayMapData(trip, day) {
     const idx = trip.days.indexOf(day);
-    const startMin = dayStartMin(day, idx);
-    const times = computeSchedule(day.spots, startMin);
+    const sched = computeDayTimes(trip, day, idx);
+    const startMin = sched.startMin;
+    const times = sched.times;
     const pts = [];
     day.spots.forEach((spot, i) => {
-      if (spot == null || spot.lat == null || spot.lng == null || spot.lat === '' || spot.lng === '') return;
+      if (!spotHasCoords(spot)) return;
       const lat = Number(spot.lat), lng = Number(spot.lng);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
       if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
       pts.push({
-        spot, num: pts.length + 1, lat, lng,
+        spot, spotIndex: i, num: pts.length + 1, lat, lng,
         time: fmtTime(times[i] == null ? startMin : times[i]),
         name: spot.name || '이름 없는 장소', cat: spot.cat || '장소'
       });
     });
-    return { idx, dayNum: idx + 1, startMin, times, pts };
+    const hb = baseAnchor(trip);
+    let hotel = null, hotelTarget = null;
+    if (hb) {
+      hotel = { lat: hb.lat, lng: hb.lng, name: (trip.base && trip.base.name) || hb.name || '숙소', label: hb.label || '' };
+      if (pts.length) {
+        if (idx === 0) {
+          const at = sched.checkinAt == null ? pts.length : sched.checkinAt;
+          hotelTarget = pts.find((p) => p.spotIndex >= at) || null;
+        } else {
+          hotelTarget = pts[0];
+        }
+      }
+    }
+    return { idx, dayNum: idx + 1, startMin, times, pts, hotel, hotelTarget, checkinAt: sched.checkinAt, checkinMin: sched.checkinMin };
   }
 
   function dayMapGoogleUrl(pts) {
     return 'https://www.google.com/maps/dir/' + pts.map((p) => `${p.lat},${p.lng}`).join('/');
   }
 
-  function dayMapSvg(pts, label) {
+  function dayMapSvg(pts, label, hotel, hotelTarget) {
     const W = 340, H = 226, PAD = 34;
     const gid = `dm-grid-${++dayMapSvgSeq}`;
-    const lats = pts.map((p) => p.lat), lngs = pts.map((p) => p.lng);
+    const allGeo = hotel ? pts.concat([hotel]) : pts;
+    const lats = allGeo.map((p) => p.lat), lngs = allGeo.map((p) => p.lng);
     const minLat = Math.min.apply(null, lats), maxLat = Math.max.apply(null, lats);
     const minLng = Math.min.apply(null, lngs), maxLng = Math.max.apply(null, lngs);
     const kx = Math.cos(((minLat + maxLat) / 2) * Math.PI / 180) || 1;
@@ -1450,11 +1784,11 @@
     if (spanY > 1e-9) scales.push(innerH / spanY);
     const sc = scales.length ? Math.min.apply(null, scales) : 1;
     const cLng = (minLng + maxLng) / 2, cLat = (minLat + maxLat) / 2;
-    const xy = pts.map((p) => ({
-      p,
+    const toXY = (p) => ({
       x: W / 2 + (p.lng - cLng) * kx * sc,
       y: H / 2 - (p.lat - cLat) * sc
-    }));
+    });
+    const xy = pts.map((p) => Object.assign({ p }, toXY(p)));
     const px = (n) => Math.round(n * 10) / 10;
     const linePts = xy.map((q) => `${px(q.x)},${px(q.y)}`).join(' ');
     const route = xy.length > 1
@@ -1470,6 +1804,23 @@
           <title>${p.num}. ${esc(p.name)} · ${esc(p.time)} · ${esc(p.cat)}</title>
         </g>`;
     }).join('');
+    let hotelLink = '', hotelPin = '';
+    if (hotel) {
+      const h = toXY(hotel);
+      const hx = px(h.x), hy = px(h.y);
+      if (hotelTarget && !(Math.abs(hotelTarget.lat - hotel.lat) < 1e-9 && Math.abs(hotelTarget.lng - hotel.lng) < 1e-9)) {
+        const t = toXY(hotelTarget);
+        hotelLink = `<line class="dm-hotel-link" x1="${hx}" y1="${hy}" x2="${px(t.x)}" y2="${px(t.y)}" stroke="#5B7F8C" stroke-width="1.7" stroke-dasharray="3 4" stroke-linecap="round" opacity=".7"/>`;
+      }
+      const lx = px(clamp(h.x, 66, W - 66));
+      const ly = px(clamp(h.y - 20, 14, H - 14));
+      hotelPin = `<g class="dm-hotel-pin" aria-label="🏨 ${esc(hotel.name)}">
+          <title>🏨 ${esc(hotel.name)}</title>
+          <rect x="${px(h.x - 12)}" y="${px(h.y - 12)}" width="24" height="24" rx="8" fill="#5B7F8C" stroke="#FFF8EE" stroke-width="2.5"/>
+          <text x="${hx}" y="${hy}" text-anchor="middle" dominant-baseline="central" font-size="12.5">🏨</text>
+          <text class="dm-hotel-label" x="${lx}" y="${ly}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#3F5560">🏨 ${esc(hotel.name)}</text>
+        </g>`;
+    }
     return `<svg class="day-map-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
         <defs>
           <pattern id="${gid}" width="28" height="28" patternUnits="userSpaceOnUse">
@@ -1484,7 +1835,9 @@
           <text y="10.5" text-anchor="middle" font-size="6.5" font-weight="800" fill="#6C5A4E">N</text>
         </g>
         ${route}
+        ${hotelLink}
         ${pins}
+        ${hotelPin}
       </svg>`;
   }
 
@@ -1548,12 +1901,12 @@
 
   function openDayMapModal(trip, day) {
     const info = dayMapData(trip, day);
-    const dayNum = info.dayNum, pts = info.pts;
+    const dayNum = info.dayNum, pts = info.pts, hotel = info.hotel, hotelTarget = info.hotelTarget;
     const title = `Day ${dayNum} · ${day.area} 코스 지도`;
     const closeBtn = '<button type="button" class="close-x" data-close aria-label="닫기">✕</button>';
     if (!pts.length) { openModal(dayMapEmptyHtml(title, closeBtn)); return; }
     const url = dayMapGoogleUrl(pts);
-    const sub = `방문 순서대로 ${pts.length}곳을 이었어요 · 번호를 누르면 장소 정보가 보여요`;
+    const sub = `방문 순서대로 ${pts.length}곳을 이었어요 · 번호를 누르면 장소 정보가 보여요` + (hotel ? ` · 🏨 ${esc(hotel.name)} 숙소 위치 포함` : '');
     const note = pts.length > 10 ? '<p class="day-map-note">구글 지도는 한 번에 약 10곳까지 순서대로 이어 줘요.</p>' : '';
     const first = pts[0];
     openModal(`
@@ -1563,8 +1916,9 @@
       </div>
       <div class="day-map-body">
         <div class="day-map-leaflet" id="day-map-leaflet" hidden></div>
-        <div class="day-map-svgwrap" id="day-map-fallback">${dayMapSvg(pts, title + ' 경로 도식도')}</div>
+        <div class="day-map-svgwrap" id="day-map-fallback">${dayMapSvg(pts, title + ' 경로 도식도', hotel, hotelTarget)}</div>
         <p class="day-map-status" id="day-map-status" role="status">온라인 지도를 불러오는 중이에요…</p>
+        ${hotel ? `<p class="day-map-hotel-line" id="day-map-hotel-line">🏨 ${esc(hotel.name)}${trip.base && trip.base.checkin ? ' · 체크인 ' + esc(trip.base.checkin) : ''} 숙소 위치도 함께 표시했어요</p>` : ''}
         <p class="day-map-selected" id="day-map-selected" aria-live="polite">${first.num}. ${esc(first.name)} · ${esc(first.time)} · ${esc(first.cat)}</p>
         <div class="day-map-stops" id="day-map-stops" role="group" aria-label="방문 순서">${dayMapChips(pts)}</div>
         <a class="btn-primary day-map-google" id="day-map-google" href="${esc(url)}"${EXT_LINK_ATTRS}>구글 지도로 전체 경로 열기 ↗</a>
@@ -1644,8 +1998,24 @@
           marker.on('click', () => setActive(i));
           return marker;
         });
-        if (latlngs.length > 1) map.fitBounds(L.latLngBounds(latlngs), { padding: [38, 38], maxZoom: 16 });
-        else map.setView(latlngs[0], 15);
+        if (hotel) {
+          if (hotelTarget) {
+            L.polyline([[hotel.lat, hotel.lng], [hotelTarget.lat, hotelTarget.lng]], {
+              className: 'day-map-leaflet-hotel-link',
+              color: '#5B7F8C', weight: 2, opacity: 0.7, dashArray: '3 6', lineCap: 'round'
+            }).addTo(map);
+          }
+          const hIcon = L.divIcon({
+            className: 'day-map-leaflet-hotel-icon',
+            html: `<span class="day-map-hotel-marker" aria-hidden="true">🏨</span>`,
+            iconSize: [32, 32], iconAnchor: [16, 16], popupAnchor: [0, -17]
+          });
+          const hMarker = L.marker([hotel.lat, hotel.lng], { icon: hIcon, title: `🏨 ${hotel.name}`, keyboard: true }).addTo(map);
+          hMarker.bindPopup(`<div class="day-map-pop"><b>🏨 ${esc(hotel.name)}</b><span>${esc(trip.base && trip.base.checkin ? '체크인 ' + trip.base.checkin : (hotel.label || '숙소'))}</span></div>`);
+        }
+        const boundsPts = hotel ? latlngs.concat([[hotel.lat, hotel.lng]]) : latlngs;
+        if (boundsPts.length > 1) map.fitBounds(L.latLngBounds(boundsPts), { padding: [38, 38], maxZoom: 16 });
+        else map.setView(boundsPts[0], 15);
         setTimeout(() => { try { map.invalidateSize(); } catch (e) {} }, 80);
       }).catch(() => {
         if (!document.body.contains(leafletEl)) return;
@@ -1838,6 +2208,15 @@
       return;
     }
     if (act === 'base') return openBaseForm(trip);
+    if (act === 'reopt') {
+      reoptimizeTripRoute(trip); // explicit quick action only
+      save(); renderTrip();
+      const msg = (trip.base && trip.base.name && trip.base.checkin)
+        ? '숙소 위치와 체크인 시간에 맞춰 동선을 다시 짰어요!'
+        : (trip.base && trip.base.name ? '숙소 위치에 맞춰 동선을 다시 짰어요!' : '출발지에 맞춰 동선을 다시 짰어요!');
+      toast(msg);
+      return;
+    }
     if (act === 'transit') return openTransitForm(trip);
     if (act === 'transit-auto') return autoRecommendTransit(trip);
     if (act === 'pick-candidate') return applyTransitCandidate(trip, b.dataset.candId);
@@ -2014,10 +2393,10 @@
     const base = trip.base || {};
     openModal(`
       <div class="modal-head">
-        <div><h2>숙소 등록</h2><p class="modal-sub">숙소를 기준으로 첫 코스까지 길찾기를 열 수 있어요.</p></div>
+        <div><h2>숙소 등록</h2><p class="modal-sub">숙소 위치와 체크인 시간으로 동선을 다시 맞춰 드려요.</p></div>
         <button type="button" class="close-x" data-close aria-label="닫기">✕</button>
       </div>
-      <form id="base-form">
+      <form id="base-form" autocomplete="off">
         <div class="field">
           <label for="base-name">숙소 이름</label>
           <input id="base-name" type="text" placeholder="예: 제주 오션뷰 호텔" value="${esc(base.name || '')}">
@@ -2026,6 +2405,7 @@
           <label for="base-addr">주소 (선택)</label>
           <input id="base-addr" type="text" placeholder="예: 제주 제주시 중문관광로 00" value="${esc(base.addr || '')}">
         </div>
+        <div class="reco-hint" id="base-geo-hint" role="status" aria-live="polite" hidden></div>
         <div class="field">
           <label for="base-checkin">체크인 (선택)</label>
           <input id="base-checkin" type="text" placeholder="예: 15:00" value="${esc(base.checkin || '')}">
@@ -2035,12 +2415,37 @@
           <button type="submit" class="btn-primary">저장</button>
         </div>
       </form>`, (root) => {
+      const paintGeo = () => {
+        const el = $('#base-geo-hint', root);
+        if (!el) return;
+        const name = $('#base-name', root).value.trim();
+        const addr = $('#base-addr', root).value.trim();
+        const hit = resolveLocationCoords(`${name} ${addr}`, trip.destKey);
+        if (hit) { el.hidden = false; el.textContent = `📍 ${hit.label} 근처로 좌표를 잡아요`; }
+        else { el.hidden = true; el.textContent = ''; }
+      };
+      paintGeo();
+      $('#base-name', root).addEventListener('input', paintGeo);
+      $('#base-addr', root).addEventListener('input', paintGeo);
       $('#base-form', root).addEventListener('submit', (ev) => {
         ev.preventDefault();
         const name = $('#base-name', root).value.trim();
         if (!name) { toast('숙소 이름을 입력해 주세요'); return; }
-        trip.base = { name, addr: $('#base-addr', root).value.trim(), checkin: $('#base-checkin', root).value.trim() };
-        save(); closeOverlays(); renderTrip(); toast('숙소를 등록했어요');
+        const addr = $('#base-addr', root).value.trim();
+        const checkinRaw = $('#base-checkin', root).value.trim();
+        const cm = parseTimeMin(checkinRaw);
+        const checkin = cm != null ? fmtTime(cm) : checkinRaw;
+        const prev = trip.base || {};
+        const next = { name, addr, checkin };
+        const hit = resolveLocationCoords(`${name} ${addr}`, trip.destKey);
+        if (hit) { next.lat = hit.lat; next.lng = hit.lng; next.label = hit.label; }
+        else if (spotHasCoords(prev)) {
+          next.lat = Number(prev.lat); next.lng = Number(prev.lng); if (prev.label) next.label = prev.label;
+        }
+        trip.base = next;
+        reoptimizeTripRoute(trip); // explicit hotel save only
+        save(); closeOverlays(); renderTrip();
+        toast('숙소 위치와 체크인 시간에 맞춰 동선을 다시 짰어요!');
       });
     });
   }
@@ -2085,7 +2490,7 @@
         <div><h2>출발지 · 교통편</h2><p class="modal-sub">${esc(trip.destination)}까지 어떻게 갈지 정리해 둘게요.</p></div>
         <button type="button" class="close-x" data-close aria-label="닫기">✕</button>
       </div>
-      <form id="transit-form" autocomplete="off">
+      <form id="tr-form" autocomplete="off">
         <div class="field">
           <label for="tr-origin">출발지</label>
           <input id="tr-origin" type="text" placeholder="예: 서울, 대전, 부산" value="${esc(initialOrigin)}">
@@ -2151,7 +2556,7 @@
         mode = mode === b.dataset.trMode ? '' : b.dataset.trMode;
         paintModes();
       });
-      $('#transit-form', root).addEventListener('submit', (ev) => {
+      $('#tr-form', root).addEventListener('submit', (ev) => {
         ev.preventDefault();
         const next = normalizeTransit({
           origin: $('#tr-origin', root).value,
@@ -2162,8 +2567,9 @@
           memo: $('#tr-memo', root).value
         });
         trip.transit = next;
+        reoptimizeTripRoute(trip); // explicit transit modal save only
         save(); closeOverlays(); renderTrip();
-        toast(next ? '출발지·교통편을 저장했어요' : '출발지·교통편을 비웠어요');
+        toast(next ? '출발지에 맞춰 동선을 다시 짰어요!' : '출발지·교통편을 비웠어요');
       });
       updateReco();
       if (opts.focusOrigin) { const el = $('#tr-origin', root); if (el && el.focus) { el.focus(); if (el.select) el.select(); } }
@@ -2786,6 +3192,16 @@
           checkin: String(rawBase.checkin == null ? '' : rawBase.checkin).trim()
         }
       : null;
+    if (base) {
+      const bLat = rawBase.lat != null && rawBase.lat !== '' ? Number(rawBase.lat) : NaN;
+      const bLng = rawBase.lng != null && rawBase.lng !== '' ? Number(rawBase.lng) : NaN;
+      if (Number.isFinite(bLat) && Number.isFinite(bLng)) {
+        base.lat = bLat; base.lng = bLng; if (rawBase.label) base.label = String(rawBase.label);
+      } else {
+        const bHit = resolveLocationCoords(`${base.name} ${base.addr || ''}`, raw.destKey);
+        if (bHit) { base.lat = bHit.lat; base.lng = bHit.lng; base.label = bHit.label; }
+      }
+    }
     const transit = normalizeTransit(raw.transit);
     const bookings = (Array.isArray(raw.bookings) ? raw.bookings : [])
       .filter((b) => b && typeof b === 'object' && String(b.title == null ? '' : b.title).trim())
@@ -3046,6 +3462,7 @@
      ============================================================ */
   function init() {
     draft();
+    migrateBaseCoords();
     setupEvents();
     renderTripEvents();
     renderBookingEvents();
