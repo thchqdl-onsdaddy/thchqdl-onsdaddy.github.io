@@ -519,7 +519,14 @@ input,select,textarea{font-size:16px;}
 /* ================= 하루 코스 ================= */
 .day-block{margin-top:20px;}
 .day-head{display:flex;flex-direction:column;gap:6px;padding:0 3px 10px;}
-.day-head-main{display:flex;align-items:baseline;gap:8px;min-width:0;}
+.day-head-main{display:flex;align-items:center;flex-wrap:wrap;row-gap:5px;gap:8px;min-width:0;}
+.day-start-pill{
+  flex:none;display:inline-flex;align-items:center;gap:3px;
+  border:1px solid rgba(192,95,60,.28);background:rgba(192,95,60,.08);color:var(--terracotta-deep);
+  border-radius:99px;padding:3px 9px;font-size:10.5px;font-weight:800;letter-spacing:-.1px;
+  line-height:1.25;white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+.day-start-pill:active{background:rgba(192,95,60,.16);}
 .day-head .num{
   flex:none;font-family:var(--font-serif);font-size:19px;font-weight:700;letter-spacing:-.5px;
 }
@@ -638,6 +645,23 @@ input,select,textarea{font-size:16px;}
 .book-budget .bb-value{
   flex:none;font-family:var(--font-serif);font-size:20px;font-weight:700;letter-spacing:-.4px;
   font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.book-budget .bb-right{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none;}
+.book-budget .bb-per{
+  font-size:11px;font-weight:800;color:var(--terracotta-deep);
+  font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.1px;
+}
+.party-step{display:inline-flex;align-items:center;gap:5px;margin-top:7px;}
+.party-step .ps-label{font-size:10.5px;font-weight:800;color:var(--ink-soft);letter-spacing:-.1px;}
+.party-step .ps-btn{
+  width:24px;height:24px;border-radius:8px;border:1px solid rgba(192,95,60,.3);
+  background:#FFFBF3;color:var(--terracotta-deep);font-size:14px;font-weight:800;line-height:1;
+  display:grid;place-items:center;padding:0;flex:none;
+}
+.party-step .ps-btn:disabled{opacity:.38;}
+.party-step .ps-count{
+  min-width:32px;text-align:center;font-size:12px;font-weight:800;color:var(--ink);
+  font-variant-numeric:tabular-nums;line-height:1;
 }
 .book-note{
   margin-top:10px;padding:10px 12px;border-radius:12px;
@@ -940,6 +964,12 @@ input,select,textarea{font-size:16px;}
 .empty-state .big{font-size:38px;margin-bottom:14px;}
 .empty-state h2{font-family:var(--font-serif);font-size:20px;color:var(--ink);margin-bottom:8px;letter-spacing:-.5px;}
 .empty-state p{font-size:12.5px;line-height:1.7;margin-bottom:18px;}
+
+/* ================= 일자 시작 시각 · 길찾기 수단 ================= */
+.day-start-presets{margin-top:2px;}
+.day-start-presets .style-chip{font-variant-numeric:tabular-nums;}
+.route-mode-chips{margin-bottom:10px;}
+.route-mode-chip{flex:1 1 0;justify-content:center;}
 
 /* ================= 데스크톱 ================= */
 @media (min-width:640px){

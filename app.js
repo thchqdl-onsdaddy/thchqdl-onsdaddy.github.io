@@ -47,6 +47,30 @@
   const costNumber = (c) => Number(String(c == null ? '' : c).replace(/[^\d]/g, '')) || 0;
   const tripCostTotal = (trip) => (trip && Array.isArray(trip.bookings) ? trip.bookings : []).reduce((s, b) => s + costNumber(b && b.cost), 0);
 
+  /* ---------------- 일자 시작 시각 · 정산 인원 ---------------- */
+  const DEFAULT_DAY_START_DAY1 = 11 * 60;
+  const DEFAULT_DAY_START = 9 * 60 + 30;
+  const dayStartMin = (day, idx) => {
+    const raw = day ? day.startMin : undefined;
+    const n = Number(raw);
+    if (raw !== undefined && raw !== null && raw !== '' && Number.isFinite(n) && n >= 0 && n <= 1439) return Math.round(n);
+    return idx === 0 ? DEFAULT_DAY_START_DAY1 : DEFAULT_DAY_START;
+  };
+  const DAY_START_PRESETS = [510, 570, 630, 660, 780]; // 08:30, 09:30, 10:30, 11:00, 13:00
+  const parseTimeMin = (s) => {
+    const m = /^(\d{1,2}):(\d{2})/.exec(String(s == null ? '' : s).trim());
+    if (!m) return null;
+    const h = Number(m[1]), mi = Number(m[2]);
+    if (h < 0 || h > 23 || mi < 0 || mi > 59) return null;
+    return h * 60 + mi;
+  };
+  const partySizeOf = (trip) => {
+    const raw = trip ? trip.partySize : undefined;
+    const n = Math.round(Number(raw));
+    if (raw !== undefined && raw !== null && raw !== '' && Number.isFinite(n) && n >= 1 && n <= 20) return n;
+    return 2;
+  };
+
   /* ---------------- 여행 준비물 체크리스트 ---------------- */
   const OVERSEAS_RE = /(오사카|도쿄|후쿠오카|교토|오키나와|삿포로|나고야|일본|중국|대만|타이베이|홍콩|마카오|태국|방콕|치앙마이|베트남|다낭|하노이|호치민|싱가포르|필리핀|세부|보라카이|말레이시아|쿠알라룸푸르|인도네시아|발리|괌|사이판|미국|뉴욕|로스앤젤레스|하와이|프랑스|파리|영국|런던|이탈리아|로마|스페인|바르셀로나|독일|체코|프라하|스위스|호주|시드니|뉴질랜드|튀르키예|두바이)/i;
 
@@ -234,16 +258,16 @@
   }
 
   function transitDaySpan(days) {
-    let day1Start = 11 * 60;
+    let day1Start = DEFAULT_DAY_START_DAY1;
     let lastEnd = 18 * 60;
     if (Array.isArray(days) && days.length) {
       const first = days[0] || {};
-      const s0 = computeSchedule(first.spots || [], 11 * 60);
+      const s0 = computeSchedule(first.spots || [], dayStartMin(first, 0));
       if (s0.length) day1Start = s0[0];
       const li = days.length - 1;
       const spots = (days[li] && days[li].spots) || [];
       if (spots.length) {
-        const st = li === 0 ? 11 * 60 : 9 * 60 + 30;
+        const st = dayStartMin(days[li], li);
         const times = computeSchedule(spots, st);
         const lastSpot = spots[spots.length - 1];
         lastEnd = times[times.length - 1] + (Number(lastSpot.min) || 60);
@@ -941,6 +965,7 @@
       transit: null,
       transitCandidates: [],
       bookings: [],
+      partySize: 2,
       packing: null,
       createdAt: Date.now()
     };
@@ -964,20 +989,28 @@
     return out;
   }
 
+  const ROUTE_MODES = [
+    { key: 'walking', google: 'walking', naver: 'walk', label: '도보', ico: '🚶', desc: '도보 길찾기' },
+    { key: 'transit', google: 'transit', naver: 'transit', label: '대중교통', ico: '🚇', desc: '대중교통 길찾기' },
+    { key: 'driving', google: 'driving', naver: 'car', label: '자동차', ico: '🚗', desc: '자동차 길찾기' }
+  ];
+  const routeModeInfo = (key) => ROUTE_MODES.find((m) => m.key === key) || ROUTE_MODES[1];
+
   function routeLinks(from, to, mode) {
     if (!from || !to) return [];
+    const rm = routeModeInfo(mode);
     const hasGeo = from.lat != null && from.lng != null && to.lat != null && to.lng != null;
     const g = hasGeo
-      ? `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lng}&destination=${to.lat},${to.lng}&travelmode=${mode}`
-      : `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from.name)}&destination=${encodeURIComponent(to.name)}&travelmode=${mode}`;
+      ? `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lng}&destination=${to.lat},${to.lng}&travelmode=${rm.google}`
+      : `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from.name)}&destination=${encodeURIComponent(to.name)}&travelmode=${rm.google}`;
     const nav = hasGeo
-      ? `https://map.naver.com/p/directions/${from.lng},${from.lat},${encodeURIComponent(from.name)}/${to.lng},${to.lat},${encodeURIComponent(to.name)}/-/transit`
+      ? `https://map.naver.com/p/directions/${from.lng},${from.lat},${encodeURIComponent(from.name)}/${to.lng},${to.lat},${encodeURIComponent(to.name)}/-/${rm.naver}`
       : `https://map.naver.com/p/search/${encodeURIComponent(from.name + ' ' + to.name)}`;
     const kakao = `https://map.kakao.com/?sName=${encodeURIComponent(from.name)}&eName=${encodeURIComponent(to.name)}`;
     return [
-      { name: '카카오맵', ico: '🟡', desc: '출발·도착 검색', url: kakao },
-      { name: '네이버 지도', ico: '🟢', desc: mode === 'transit' ? '대중교통 길찾기' : '자동차 길찾기', url: nav },
-      { name: '구글 지도', ico: '🔵', desc: mode === 'transit' ? '대중교통 길찾기' : '자동차 길찾기', url: g }
+      { name: '카카오맵', ico: '🟡', desc: `${rm.label} 경로 검색`, url: kakao },
+      { name: '네이버 지도', ico: '🟢', desc: rm.desc, url: nav },
+      { name: '구글 지도', ico: '🔵', desc: rm.desc, url: g }
     ];
   }
 
@@ -1282,7 +1315,7 @@
 
   function renderDay(trip, day) {
     const idx = trip.days.indexOf(day);
-    const startMin = idx === 0 ? 11 * 60 : 9 * 60 + 30;
+    const startMin = dayStartMin(day, idx);
     const times = computeSchedule(day.spots, startMin);
     const baseFirst = trip.base && trip.base.name ? day.spots[0] : null;
     const dayTotal = day.spots.length;
@@ -1357,6 +1390,7 @@
         <div class="day-head-main">
           <span class="num">Day ${idx + 1}</span>
           <span class="date">${fmtDate(day.date)}</span>
+          <button type="button" class="day-start-pill" data-act="day-start" data-day="${day.id}" aria-label="Day ${idx + 1} 시작 시각 변경, 현재 ${padTime(startMin)} 시작">🕒 ${padTime(startMin)} 시작</button>
           <span class="area">${esc(day.area)}</span>
         </div>
         <div class="day-progress${dayTotal && dayVisited === dayTotal ? ' is-complete' : ''}" role="progressbar" aria-label="Day ${idx + 1} 방문 진행률" aria-valuenow="${dayPct}" aria-valuemin="0" aria-valuemax="100">
@@ -1374,6 +1408,70 @@
         </div>
       </div>
     </section>`;
+  }
+
+  function openDayStartModal(trip, day) {
+    const idx = trip.days.indexOf(day);
+    const cur = dayStartMin(day, idx);
+    const dayNum = idx + 1;
+    openModal(`
+      <div class="modal-head">
+        <div><h2>Day ${dayNum} 시작 시각</h2><p class="modal-sub">${esc(fmtDate(day.date))} · ${esc(day.area)}<br>시작 시각을 바꾸면 이 날의 모든 장소 시간이 다시 계산돼요.</p></div>
+        <button type="button" class="close-x" data-close aria-label="닫기">✕</button>
+      </div>
+      <form id="day-start-form" autocomplete="off">
+        <div class="field">
+          <label for="day-start-input">시작 시각</label>
+          <input type="time" id="day-start-input" value="${padTime(cur)}" step="300">
+        </div>
+        <div class="field">
+          <label>빠른 선택</label>
+          <div class="chip-row day-start-presets" id="day-start-presets" role="group" aria-label="빠른 시각 선택">
+            ${DAY_START_PRESETS.map((m) => `<button type="button" class="style-chip" data-start-preset="${m}" aria-pressed="${m === cur}">${padTime(m)}</button>`).join('')}
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn-secondary" data-close>취소</button>
+          <button type="submit" class="btn-primary">적용</button>
+        </div>
+      </form>`, (root) => {
+      const input = $('#day-start-input', root);
+      const paintPresets = () => {
+        const val = input ? parseTimeMin(input.value) : null;
+        $$('[data-start-preset]', root).forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.startPreset) === val)));
+      };
+      const presets = $('#day-start-presets', root);
+      if (presets) presets.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-start-preset]');
+        if (!b || !input) return;
+        input.value = padTime(Number(b.dataset.startPreset));
+        paintPresets();
+      });
+      if (input) input.addEventListener('input', paintPresets);
+      $('#day-start-form', root).addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const mins = parseTimeMin(input ? input.value : '');
+        if (mins == null) { toast('시작 시각을 선택해 주세요'); return; }
+        applyDayStart(trip, day, mins);
+      });
+    });
+  }
+
+  function applyDayStart(trip, day, mins) {
+    const idx = trip.days.indexOf(day);
+    const oldTr = getTransit(trip);
+    const oldRec = oldTr && oldTr.origin ? recommendTransit(oldTr.origin, trip.destKey, trip.destination, trip.days) : null;
+    day.startMin = Math.round(mins);
+    if (oldTr && oldTr.origin) {
+      const newRec = recommendTransit(oldTr.origin, trip.destKey, trip.destination, trip.days);
+      if (oldRec && oldRec.ok && newRec && newRec.ok) {
+        if (oldTr.returnTime && oldTr.returnTime === oldRec.returnTime && newRec.returnTime !== oldRec.returnTime) oldTr.returnTime = newRec.returnTime;
+        if (oldTr.departTime && oldTr.departTime === oldRec.departTime && newRec.departTime !== oldRec.departTime) oldTr.departTime = newRec.departTime;
+        trip.transit = normalizeTransit(oldTr);
+      }
+    }
+    save(); closeOverlays(); renderTrip();
+    toast(`Day ${idx + 1} 시작 시각을 ${padTime(mins)}로 바꿨어요`);
   }
 
   function renderTripFoot(trip) {
@@ -1402,6 +1500,11 @@
     const ctx = spotId ? findSpot(dayId || (spotEl && spotEl.dataset.day), spotId) : {};
 
     if (act === 'add-spot') return openSpotForm(dayId);
+    if (act === 'day-start') {
+      const day = trip.days.find((d) => d.id === dayId);
+      if (day) return openDayStartModal(trip, day);
+      return;
+    }
     if (act === 'sns') {
       const day = trip.days.find((d) => d.id === dayId);
       return openSnsSheet(trip, day);
@@ -1461,7 +1564,7 @@
         confirmLabel: '다시 짜기',
         onConfirm: () => {
           const fresh = buildTrip(trip.destKey, trip.destination, trip.startDate, trip.endDate, trip.style);
-          fresh.id = trip.id; fresh.bookings = trip.bookings; fresh.base = trip.base; fresh.transit = trip.transit; fresh.packing = trip.packing || null; fresh.transitCandidates = Array.isArray(trip.transitCandidates) ? trip.transitCandidates.slice() : []; fresh.createdAt = trip.createdAt;
+          fresh.id = trip.id; fresh.bookings = trip.bookings; fresh.base = trip.base; fresh.transit = trip.transit; fresh.packing = trip.packing || null; fresh.transitCandidates = Array.isArray(trip.transitCandidates) ? trip.transitCandidates.slice() : []; fresh.partySize = partySizeOf(trip); fresh.createdAt = trip.createdAt;
           state.trips = state.trips.map((t) => (t.id === trip.id ? fresh : t));
           save(); dayFilter = 'all'; renderTrip(); toast('새 코스를 만들었어요');
         }
@@ -1904,14 +2007,38 @@
     const desc = dist
       ? (dist < 1300 ? `약 ${dist < 1000 ? Math.round(dist / 10) * 10 + 'm' : (dist / 1000).toFixed(1) + 'km'} · 도보 ${walk}분` : `약 ${(dist / 1000).toFixed(1)}km · 차/대중교통 ${walk}분`)
       : '두 장소 사이 길찾기';
+    const tr = trip && trip.transit ? trip.transit : null;
+    let defMode = 'transit';
+    if (dist > 0 && dist < 1300) defMode = 'walking';
+    else if ((tr && tr.mode === 'car') || (trip && trip.destKey === 'jeju')) defMode = 'driving';
+    const noteText = (m) => `${routeModeInfo(m).label} 기준 경로예요. 위에서 이동 수단을 바꾸면 지도 앱 길찾기 링크가 바로 바뀌어요.`;
     openSheet(`
       <div class="sheet-head">
         <div><h2>길찾기</h2><p class="sheet-sub">${esc(from.name)} → ${esc(to.name)}<br>${esc(desc)}</p></div>
         <button type="button" class="close-x" data-close aria-label="닫기">✕</button>
       </div>
-      ${routeLinks(from, to, 'transit').map(linkRow).join('')}
-      <p class="install-note">대중교통 기준이에요. 구글 지도에서 자동차·도보로 바꿀 수 있어요.</p>
-    `);
+      <div class="chip-row route-mode-chips" id="route-modes" role="group" aria-label="이동 수단 선택">
+        ${ROUTE_MODES.map((m) => `<button type="button" class="style-chip route-mode-chip" data-route-mode="${m.key}" aria-pressed="${m.key === defMode}"><span aria-hidden="true">${m.ico}</span> ${esc(m.label)}</button>`).join('')}
+      </div>
+      <div id="route-links">${routeLinks(from, to, defMode).map(linkRow).join('')}</div>
+      <p class="install-note" id="route-note">${esc(noteText(defMode))}</p>
+    `, (root) => {
+      let mode = defMode;
+      const paint = () => {
+        $$('[data-route-mode]', root).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.routeMode === mode)));
+        const box = $('#route-links', root);
+        if (box) box.innerHTML = routeLinks(from, to, mode).map(linkRow).join('');
+        const note = $('#route-note', root);
+        if (note) note.textContent = noteText(mode);
+      };
+      const chips = $('#route-modes', root);
+      if (chips) chips.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-route-mode]');
+        if (!b || b.dataset.routeMode === mode) return;
+        mode = b.dataset.routeMode;
+        paint();
+      });
+    });
   }
 
   function openSnsSheet(trip, day) {
@@ -2090,6 +2217,8 @@
     const done = all.filter((b) => b.status === 'done').length;
     const cost = tripCostTotal(trip);
     const costCount = all.filter((b) => costNumber(b.cost) > 0).length;
+    const partySize = partySizeOf(trip);
+    const perPerson = cost > 0 && partySize >= 2 ? Math.round(cost / partySize) : 0;
 
     head.innerHTML = `
       <div class="bookings-head">
@@ -2106,8 +2235,17 @@
           <div class="bb-left">
             <span class="bb-label">💰 총 입력 경비</span>
             <span class="bb-sub">${costCount ? `예약 ${costCount}건의 비용 자동 합계` : '예약 항목에 비용을 입력하면 자동으로 합산돼요'}</span>
+            <div class="party-step" role="group" aria-label="정산 인원">
+              <span class="ps-label">인원</span>
+              <button type="button" class="ps-btn" data-party-act="minus" aria-label="인원 줄이기" ${partySize <= 1 ? 'disabled' : ''}>−</button>
+              <b class="ps-count" aria-live="polite">${partySize}명</b>
+              <button type="button" class="ps-btn" data-party-act="plus" aria-label="인원 늘리기" ${partySize >= 20 ? 'disabled' : ''}>+</button>
+            </div>
           </div>
-          <b class="bb-value">${wonExact(cost)}</b>
+          <div class="bb-right">
+            <b class="bb-value">${wonExact(cost)}</b>
+            ${perPerson ? `<span class="bb-per">· 1인당 ${wonExact(perPerson)}</span>` : ''}
+          </div>
         </div>
       </div>`;
 
@@ -2159,6 +2297,18 @@
   }
 
   function renderBookingEvents() {
+    $('#bookings-head').onclick = (e) => {
+      const btn = e.target.closest('[data-party-act]');
+      if (!btn) return;
+      const trip = getTrip(); if (!trip) return;
+      const cur = partySizeOf(trip);
+      const next = clamp(cur + (btn.dataset.partyAct === 'plus' ? 1 : -1), 1, 20);
+      if (next === cur) return;
+      trip.partySize = next;
+      save(); renderBookings();
+      const tc = tripCostTotal(trip);
+      toast(`정산 인원 ${next}명${next >= 2 && tc > 0 ? ` · 1인당 ${wonExact(Math.round(tc / next))}` : ''}`);
+    };
     $('#bookings-body').addEventListener('click', (e) => {
       const delPack = e.target.closest('[data-pack-del]');
       if (delPack) {
@@ -2364,12 +2514,14 @@
             source: String(s.source || 'curated')
           };
         });
-      return {
+      const smRaw = dd.startMin;
+      const smNum = Number(smRaw);
+      const smOk = smRaw !== undefined && smRaw !== null && smRaw !== '' && Number.isFinite(smNum) && smNum >= 0 && smNum <= 1439;
+      return Object.assign({
         id: String(dd.id || uid()),
         area: String(dd.area == null ? '' : dd.area).trim() || `${destination} ${i + 1}일차`,
-        date,
-        spots
-      };
+        date
+      }, smOk ? { startMin: Math.round(smNum) } : {}, { spots });
     });
     const startDate = startRaw || days[0].date;
     const lastDayDate = parseISO(days[days.length - 1].date) ? days[days.length - 1].date : startDate;
@@ -2409,6 +2561,7 @@
       base,
       transit,
       bookings,
+      partySize: partySizeOf(raw),
       packing: normalizePacking(raw.packing),
       transitCandidates: normalizeTransitCandidates(raw.transitCandidates),
       createdAt: Number(raw.createdAt) || Date.now()
