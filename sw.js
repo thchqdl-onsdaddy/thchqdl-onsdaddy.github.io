@@ -1,10 +1,10 @@
-const CACHE = 'tripmate-shell-v1.4.2';
+const CACHE = 'tripmate-shell-v1.4.3';
 const SHELL = [
   './',
   './index.html',
-  './styles.css',
-  './data.js',
-  './app.js',
+  './styles.css?v=1.4.3',
+  './data.js?v=1.4.3',
+  './app.js?v=1.4.3',
   './manifest.json',
   './icon-180.png',
   './icon-192.png',
