@@ -15,6 +15,7 @@
       { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
     ));
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+  const EXT_LINK_ATTRS = ' target="_blank" rel="noopener noreferrer"';
 
   const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
   const toISO = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
@@ -41,6 +42,76 @@
     const v = Number(String(n).replace(/[^\d]/g, ''));
     return v ? v.toLocaleString('ko-KR') + '원' : '';
   };
+
+  const wonExact = (n) => '₩' + Math.max(0, Math.round(Number(n) || 0)).toLocaleString('ko-KR');
+  const costNumber = (c) => Number(String(c == null ? '' : c).replace(/[^\d]/g, '')) || 0;
+  const tripCostTotal = (trip) => (trip && Array.isArray(trip.bookings) ? trip.bookings : []).reduce((s, b) => s + costNumber(b && b.cost), 0);
+
+  /* ---------------- 여행 준비물 체크리스트 ---------------- */
+  const OVERSEAS_RE = /(오사카|도쿄|후쿠오카|교토|오키나와|삿포로|나고야|일본|중국|대만|타이베이|홍콩|마카오|태국|방콕|치앙마이|베트남|다낭|하노이|호치민|싱가포르|필리핀|세부|보라카이|말레이시아|쿠알라룸푸르|인도네시아|발리|괌|사이판|미국|뉴욕|로스앤젤레스|하와이|프랑스|파리|영국|런던|이탈리아|로마|스페인|바르셀로나|독일|체코|프라하|스위스|호주|시드니|뉴질랜드|튀르키예|두바이)/i;
+
+  function isOverseasTrip(trip) {
+    if (!trip) return false;
+    const key = String(trip.destKey || '');
+    if (key === 'osaka' || key === 'tokyo') return true;
+    return OVERSEAS_RE.test(String(trip.destination || ''));
+  }
+
+  function defaultPacking(trip) {
+    const items = [];
+    const add = (label) => { if (!items.some((x) => x.label === label)) items.push({ id: uid(), label, checked: false }); };
+    const t = trip || {};
+    const overseas = isOverseasTrip(t);
+    const tr = getTransit(t);
+    const mode = tr && tr.mode ? tr.mode : '';
+    add('여권/신분증');
+    add('보조배터리·충전기');
+    add('상비약');
+    if (overseas) {
+      add('항공권/예약 확인서');
+      add('해외 유심·로밍');
+      add('환전·해외결제 카드');
+    } else {
+      add('세면도구·칫솔');
+    }
+    if (mode === 'car') add('운전면허증');
+    else if (mode === 'ktx' || mode === 'bus') add('교통 예매 확인서');
+    else if (mode === 'flight' && !overseas) add('탑승권·신분증');
+    if (t.style === 'family') { add('어린이 용품'); add('아이 간식·물'); add('물티슈·기저귀'); }
+    if (t.style === 'solo') add('우비·작은 가방');
+    if (t.style === 'friends') add('삼각대·셀카봉');
+    if (t.style === 'food') add('위장약·소화제');
+    const sm = t.startDate ? parseISO(t.startDate) : null;
+    if (sm) {
+      const m = sm.getMonth() + 1;
+      if (m === 12 || m <= 2) add('핫팩·장갑');
+      else if (m >= 6 && m <= 8) add('선크림·모자');
+    }
+    return items;
+  }
+
+  function getPacking(trip) {
+    if (!trip) return [];
+    if (!Array.isArray(trip.packing)) trip.packing = defaultPacking(trip);
+    return trip.packing;
+  }
+
+  function normalizePacking(raw) {
+    if (!Array.isArray(raw)) return null;
+    const out = [];
+    raw.forEach((it) => {
+      if (typeof it === 'string') {
+        const label = it.trim();
+        if (label) out.push({ id: uid(), label, checked: false, custom: true });
+        return;
+      }
+      if (!it || typeof it !== 'object') return;
+      const label = String(it.label == null ? '' : it.label).trim();
+      if (!label) return;
+      out.push({ id: String(it.id || uid()), label, checked: !!it.checked, custom: !!it.custom });
+    });
+    return out;
+  }
 
   const CAT_ICON = { 관광: '🏛️', 맛집: '🍽️', 카페: '☕', 해변: '🏖️', 야경: '🌃', 체험: '🎡', 시장: '🧺', 쇼핑: '🛍️', 숙소: '🏨' };
   const catIcon = (c) => CAT_ICON[c] || '📍';
@@ -868,7 +939,9 @@
       days,
       base: null,
       transit: null,
+      transitCandidates: [],
       bookings: [],
+      packing: null,
       createdAt: Date.now()
     };
   }
@@ -969,8 +1042,151 @@
           ${suggest}
         </div>
         <div class="tc-actions">${actions}</div>
-        
+        ${renderTransitCandidates(trip)}
       </div>`;
+  }
+
+  function normalizeTransitCandidates(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    raw.forEach((c, i) => {
+      if (!c || typeof c !== 'object') return;
+      const title = String(c.title == null ? '' : c.title).trim();
+      const schedule = String(c.schedule == null ? '' : c.schedule).trim();
+      const price = String(c.price == null ? '' : c.price).trim();
+      if (!title && !schedule && !price) return;
+      out.push({
+        id: String(c.id == null || c.id === '' ? ('cand-' + (i + 1)) : c.id),
+        mode: String(c.mode == null ? '' : c.mode).trim(),
+        title,
+        badge: String(c.badge == null ? '' : c.badge).trim(),
+        schedule,
+        price,
+        note: String(c.note == null ? '' : c.note).trim(),
+        url: String(c.url == null ? '' : c.url).trim(),
+        ref: String(c.ref == null ? '' : c.ref).trim(),
+        memo: String(c.memo == null ? '' : c.memo).trim(),
+        departTime: String(c.departTime == null ? '' : c.departTime).trim(),
+        returnTime: String(c.returnTime == null ? '' : c.returnTime).trim(),
+        origin: String(c.origin == null ? '' : c.origin).trim()
+      });
+    });
+    return out;
+  }
+
+  function candidateModeKey(c, trip) {
+    const raw = String((c && c.mode) || '').trim();
+    if (transitMode(raw)) return raw;
+    if (raw) {
+      const byLabel = TRANSIT_MODES.find((m) => m.label === raw || m.label.split('·')[0] === raw);
+      if (byLabel) return byLabel.key;
+      const alias = { flight: 'flight', ktx: 'ktx', car: 'car', bus: 'bus', '항공': 'flight', '비행기': 'flight', '기차': 'ktx', 'KTX': 'ktx', '고속버스': 'bus', '버스': 'bus', '자가용': 'car', '렌터카': 'car', '자가용·렌터카': 'car' };
+      if (alias[raw]) return alias[raw];
+      if (alias[raw.toLowerCase()]) return alias[raw.toLowerCase()];
+    }
+    const cur = getTransit(trip);
+    if (cur && cur.mode) return cur.mode;
+    const rec = trip ? recommendTransit((c && c.origin) || (cur && cur.origin) || '', trip.destKey, trip.destination, trip.days) : null;
+    return rec && rec.ok ? rec.mode : '';
+  }
+
+  function candidateTimes(c) {
+    const times = [];
+    const src = String((c && c.schedule) || '');
+    const re = /(\d{1,2}):(\d{2})/g;
+    let m;
+    while ((m = re.exec(src)) && times.length < 4) {
+      const h = Number(m[1]);
+      if (h >= 0 && h <= 23) times.push(pad2(h) + ':' + m[2]);
+    }
+    return {
+      departTime: c && c.departTime ? c.departTime : (times[0] || ''),
+      returnTime: c && c.returnTime ? c.returnTime : (times.length >= 3 ? times[2] : (times[1] || ''))
+    };
+  }
+
+  function isCandidateSelected(trip, c) {
+    const cur = getTransit(trip);
+    if (!cur) return false;
+    const t = candidateTimes(c);
+    const ref = c.ref || c.title;
+    if (cur.ref && ref && cur.ref === ref) return true;
+    return !!(cur.departTime && cur.returnTime && cur.departTime === t.departTime && cur.returnTime === t.returnTime);
+  }
+
+  function renderTransitCandidates(trip) {
+    const list = normalizeTransitCandidates(trip && trip.transitCandidates);
+    if (!list.length) return '';
+    return `<div class="tc-candidates" aria-label="피클이 찾은 실시간 후보">
+          <div class="tcc-head">
+            <span class="tcc-head-title">✨ 피클이 찾은 실시간 후보</span>
+            <span class="tcc-count">${list.length}개</span>
+          </div>
+          <ul class="tcc-list">
+            ${list.map((c) => {
+              const active = isCandidateSelected(trip, c);
+              const mk = candidateModeKey(c, trip);
+              const ico = mk && transitMode(mk) ? transitMode(mk).ico : '🎫';
+              return `<li class="tcc-item${active ? ' is-active' : ''}" data-cand="${esc(c.id)}">
+              <div class="tcc-item-inner">
+                <span class="tcc-ico" aria-hidden="true">${ico}</span>
+                <div class="tcc-main">
+                  <div class="tcc-title"><b>${esc(c.title)}</b>${c.badge ? `<span class="tcc-badge">${esc(c.badge)}</span>` : ''}</div>
+                  ${c.schedule ? `<div class="tcc-schedule">${esc(c.schedule)}</div>` : ''}
+                  ${c.note ? `<div class="tcc-note">${esc(c.note)}</div>` : ''}
+                  <div class="tcc-foot">
+                    ${c.price && c.price !== c.badge ? `<span class="tcc-price">${esc(c.price)}</span>` : ''}
+                    ${c.url ? `<a class="tcc-link" href="${esc(c.url)}"${EXT_LINK_ATTRS}>예매처 ↗</a>` : ''}
+                    <button type="button" class="tcc-pick${active ? ' is-active' : ''}" data-trip-act="pick-candidate" data-cand-id="${esc(c.id)}" ${active ? 'disabled' : ''}>${active ? '✓ 선택됨' : '이 편 선택'}</button>
+                  </div>
+                </div>
+              </div>
+            </li>`;
+            }).join('')}
+          </ul>
+        </div>`;
+  }
+
+  function applyTransitCandidate(trip, candId) {
+    const list = normalizeTransitCandidates(trip.transitCandidates);
+    const c = list.find((x) => x.id === candId);
+    if (!c) { toast('선택한 후보를 찾을 수 없어요'); return; }
+    const cur = getTransit(trip) || emptyTransit();
+    const times = candidateTimes(c);
+    const mode = candidateModeKey(c, trip) || cur.mode || '';
+    const ref = c.ref || c.title;
+    const memoParts = [];
+    if (c.badge && c.badge !== '추천' && c.badge !== c.price) memoParts.push(c.badge);
+    if (c.price && c.price !== c.badge) memoParts.push(c.price);
+    if (c.schedule) memoParts.push(c.schedule);
+    if (c.note) memoParts.push(c.note);
+    const memo = c.memo || memoParts.filter(Boolean).join(' · ');
+    const origin = cur.origin || c.origin || (state.draft && state.draft.origin) || '';
+    trip.transit = normalizeTransit({
+      origin,
+      mode,
+      departTime: times.departTime || cur.departTime || '',
+      returnTime: times.returnTime || cur.returnTime || '',
+      ref,
+      memo
+    }) || emptyTransit();
+    if (!Array.isArray(trip.bookings)) trip.bookings = [];
+    const priceDigits = costNumber(c.price) || costNumber(c.badge);
+    const existing = trip.bookings.find((b) => b && b.type === 'transit' && b.candId === c.id)
+      || trip.bookings.find((b) => b && b.type === 'transit' && b.candId)
+      || trip.bookings.find((b) => b && b.type === 'transit' && b.title && c.title && b.title === c.title);
+    const bookingPatch = {
+      type: 'transit',
+      title: c.title || '교통편',
+      cost: priceDigits ? String(priceDigits) : (existing ? existing.cost || '' : ''),
+      url: c.url || (existing ? existing.url || '' : ''),
+      memo: c.note || c.memo || c.schedule || (existing ? existing.memo || '' : ''),
+      candId: c.id
+    };
+    if (existing) Object.assign(existing, bookingPatch);
+    else trip.bookings.push(Object.assign({ id: uid(), ref: c.ref || '', status: 'todo', createdAt: Date.now() }, bookingPatch));
+    save(); renderTrip();
+    toast('교통편을 적용했어요!');
   }
 
   function renderTrip() {
@@ -993,6 +1209,7 @@
     const total = trip.days.reduce((s, d) => s + d.spots.length, 0);
     const visited = trip.days.reduce((s, d) => s + d.spots.filter((x) => x.visited).length, 0);
     const pct = total ? Math.round((visited / total) * 100) : 0;
+    const totalCost = tripCostTotal(trip);
     const dd = ddayInfo(trip);
     const styleLabel = (window.TRAVEL_STYLES.find((s) => s.key === trip.style) || {}).label || '';
 
@@ -1011,7 +1228,12 @@
           <span><b>${visited}</b>곳 방문</span>
           <span><b>${trip.bookings.filter((b) => b.status === 'done').length}</b>건 예약 체크</span>
         </div>
-        <div class="th-progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
+        <div class="th-progress-row">
+          <span class="th-progress-label">${visited}/${total} 방문 완료</span>
+          <div class="th-progress" role="progressbar" aria-label="방문 진행률" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
+          <span class="th-progress-pct">${pct}%</span>
+        </div>
+        <div class="th-budget">💰 총 입력 경비 <b>${wonExact(totalCost)}</b></div>
         <div class="th-actions">
           <button type="button" class="th-btn" data-trip-act="regen">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 6"/><path d="M20 4v7h-7"/></svg>
@@ -1063,6 +1285,9 @@
     const startMin = idx === 0 ? 11 * 60 : 9 * 60 + 30;
     const times = computeSchedule(day.spots, startMin);
     const baseFirst = trip.base && trip.base.name ? day.spots[0] : null;
+    const dayTotal = day.spots.length;
+    const dayVisited = day.spots.filter((s) => s.visited).length;
+    const dayPct = dayTotal ? Math.round((dayVisited / dayTotal) * 100) : 0;
 
     const spots = day.spots.map((spot, i) => {
       const next = day.spots[i + 1] || null;
@@ -1084,6 +1309,10 @@
               <p class="spot-meta">${esc(spot.cat)} · ${spot.min || 60}분${next ? ' · 다음 ' + esc(moveLabel) : ''}</p>
             </div>
             <button type="button" class="spot-more" data-act="more" aria-label="${esc(spot.name)} 더보기">⋯</button>
+            <div class="spot-reorder" role="group" aria-label="${esc(spot.name)} 순서 변경">
+              <button type="button" class="spot-move-btn" data-act="move-up" aria-label="${esc(spot.name)} 위로 이동" title="위로 이동" ${i === 0 ? 'disabled' : ''}>↑</button>
+              <button type="button" class="spot-move-btn" data-act="move-down" aria-label="${esc(spot.name)} 아래로 이동" title="아래로 이동" ${i === day.spots.length - 1 ? 'disabled' : ''}>↓</button>
+            </div>
           </div>
           ${tags ? `<div class="spot-tags">${tags}</div>` : ''}
           ${spot.tip ? `<p class="spot-tip">${esc(spot.tip)}</p>` : ''}
@@ -1122,9 +1351,16 @@
 
     return `<section class="day-block" data-day-block="${day.id}">
       <div class="day-head">
-        <span class="num">Day ${idx + 1}</span>
-        <span class="date">${fmtDate(day.date)}</span>
-        <span class="area">${esc(day.area)}</span>
+        <div class="day-head-main">
+          <span class="num">Day ${idx + 1}</span>
+          <span class="date">${fmtDate(day.date)}</span>
+          <span class="area">${esc(day.area)}</span>
+        </div>
+        <div class="day-progress${dayTotal && dayVisited === dayTotal ? ' is-complete' : ''}" role="progressbar" aria-label="Day ${idx + 1} 방문 진행률" aria-valuenow="${dayPct}" aria-valuemin="0" aria-valuemax="100">
+          <span class="dp-text">${dayVisited}/${dayTotal} 방문 완료</span>
+          <span class="dp-bar" aria-hidden="true"><i style="width:${dayPct}%"></i></span>
+          <span class="dp-pct">${dayPct}%</span>
+        </div>
       </div>
       <div class="timeline">
         ${baseRoute}
@@ -1172,6 +1408,10 @@
       if (!day || !day.spots.length) return;
       return openRouteSheet({ name: trip.base.name, lat: null, lng: null }, day.spots[0], trip);
     }
+    if (act === 'move-up' || act === 'move-down') {
+      if (!ctx.spot) return;
+      return moveSpot(ctx.day, ctx.spot, act === 'move-up' ? -1 : 1);
+    }
     if (!ctx.spot) return;
 
     if (act === 'detail' || act === 'more') return openSpotActions(ctx.day, ctx.spot);
@@ -1218,7 +1458,7 @@
         confirmLabel: '다시 짜기',
         onConfirm: () => {
           const fresh = buildTrip(trip.destKey, trip.destination, trip.startDate, trip.endDate, trip.style);
-          fresh.id = trip.id; fresh.bookings = trip.bookings; fresh.base = trip.base; fresh.transit = trip.transit; fresh.createdAt = trip.createdAt;
+          fresh.id = trip.id; fresh.bookings = trip.bookings; fresh.base = trip.base; fresh.transit = trip.transit; fresh.packing = trip.packing || null; fresh.transitCandidates = Array.isArray(trip.transitCandidates) ? trip.transitCandidates.slice() : []; fresh.createdAt = trip.createdAt;
           state.trips = state.trips.map((t) => (t.id === trip.id ? fresh : t));
           save(); dayFilter = 'all'; renderTrip(); toast('새 코스를 만들었어요');
         }
@@ -1243,6 +1483,7 @@
     if (act === 'base') return openBaseForm(trip);
     if (act === 'transit') return openTransitForm(trip);
     if (act === 'transit-auto') return autoRecommendTransit(trip);
+    if (act === 'pick-candidate') return applyTransitCandidate(trip, b.dataset.candId);
     if (act === 'transit-route') return openTransitRouteSheet(trip);
     if (act === 'bookings') return navigate('bookings');
   }
@@ -1288,7 +1529,14 @@
     if (j < 0 || j >= day.spots.length) return;
     day.spots.splice(i, 1);
     day.spots.splice(j, 0, spot);
-    save(); renderTrip(); toast('순서를 바꿨어요');
+    save(); renderTrip();
+    toast(dir < 0 ? '위로 옮겼어요 · 일정 시간을 다시 계산했어요' : '아래로 옮겼어요 · 일정 시간을 다시 계산했어요');
+    const btn = document.querySelector(`[data-spot="${spot.id}"] [data-act="${dir < 0 ? 'move-up' : 'move-down'}"]`);
+    if (btn && !btn.disabled) btn.focus({ preventScroll: true });
+    else {
+      const other = document.querySelector(`[data-spot="${spot.id}"] [data-act="${dir < 0 ? 'move-down' : 'move-up'}"]`);
+      if (other && !other.disabled) other.focus({ preventScroll: true });
+    }
   }
 
   function deleteSpot(day, spot) {
@@ -1717,31 +1965,39 @@
     const text = `[${trip.destination} ${trip.days.length}일 코스]\n${fmtDate(trip.startDate)} ~ ${fmtDate(trip.endDate)}\n\n${lines.join('\n')}`;
     openSheet(`
       <div class="sheet-head">
-        <div><h2>일정 공유</h2><p class="sheet-sub">텍스트로 복사해 카카오톡·메시지로 보내세요.</p></div>
+        <div><h2>일정 공유</h2><p class="sheet-sub">복사하기를 누르거나, 아래 텍스트를 길게 눌러 전체 선택 후 복사해 카카오톡·메시지로 보내세요.</p></div>
         <button type="button" class="close-x" data-close aria-label="닫기">✕</button>
       </div>
+      <p class="share-hint" id="share-hint">길게 눌러 전체 선택 후 복사해 주세요</p>
       <div class="field">
-        <textarea id="share-text" style="min-height:190px;font-size:13px" readonly>${esc(text)}</textarea>
+        <textarea id="share-text" class="share-text" style="min-height:190px;font-size:13px" readonly>${esc(text)}</textarea>
       </div>
       <div class="form-actions">
         <button type="button" class="btn-secondary" data-close>닫기</button>
         <button type="button" class="btn-primary" id="copy-share">복사하기</button>
       </div>`, (root) => {
+      const ta = $('#share-text', root);
+      if (ta) ta.addEventListener('focus', () => { try { ta.select(); } catch (e) {} });
       $('#copy-share', root).addEventListener('click', async () => {
-        const ta = $('#share-text', root);
+        const selectText = () => {
+          if (!ta) return false;
+          try { ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); return true; } catch (e) { return false; }
+        };
         try {
-          if (navigator.share && /Mobi|Android|iPhone|iPad/.test(navigator.userAgent)) {
-            await navigator.share({ title: `${trip.destination} 여행 일정`, text });
-            closeOverlays();
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+            toast('일정을 복사했어요');
             return;
           }
-          ta.select(); ta.setSelectionRange(0, 99999);
-          await navigator.clipboard.writeText(text);
-          toast('일정을 복사했어요');
-        } catch (err) {
-          ta.select();
-          try { document.execCommand('copy'); toast('일정을 복사했어요'); }
-          catch (e2) { toast('길게 눌러 복사해 주세요'); }
+        } catch (err) { /* 클립보드 API가 막힌 환경 — 아래 선택 복사로 이어서 안내 */ }
+        try {
+          const selected = selectText();
+          const copied = selected ? document.execCommand('copy') : false;
+          if (copied) toast('일정을 복사했어요');
+          else toast('길게 눌러 전체 선택 후 복사해 주세요');
+        } catch (e2) {
+          selectText();
+          toast('길게 눌러 전체 선택 후 복사해 주세요');
         }
       });
     });
@@ -1762,6 +2018,55 @@
     return l.url;
   }
 
+  let packingOpen = false;
+  function renderPackingCard(trip) {
+    const items = getPacking(trip);
+    const done = items.filter((x) => x.checked).length;
+    const pct = items.length ? Math.round((done / items.length) * 100) : 0;
+    return `<section class="packing-card" id="packing-card" aria-label="여행 준비물 체크">
+      <details id="packing-details" ${packingOpen ? 'open' : ''}>
+        <summary class="packing-summary">
+          <span class="pack-ico" aria-hidden="true">🎒</span>
+          <span class="pack-title"><b>여행 준비물 체크</b><span class="pack-sub">${items.length}개 중 ${done}개 준비 완료</span></span>
+          <span class="pack-count">${done}/${items.length}</span>
+          <span class="pack-chev" aria-hidden="true">⌄</span>
+        </summary>
+        <div class="packing-body">
+          <div class="pack-progress" role="progressbar" aria-label="준비물 준비율" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
+          <ul class="packing-list">
+            ${items.map((it) => `<li class="pack-item ${it.checked ? 'is-checked' : ''}">
+              <label class="pack-label">
+                <input type="checkbox" class="pack-check" data-pack-toggle="${esc(it.id)}" ${it.checked ? 'checked' : ''}>
+                <span class="pack-box" aria-hidden="true"></span>
+                <span class="pack-text">${esc(it.label)}</span>
+              </label>
+              ${it.custom ? `<button type="button" class="pack-del" data-pack-del="${esc(it.id)}" aria-label="${esc(it.label)} 삭제">✕</button>` : ''}
+            </li>`).join('')}
+          </ul>
+          <form class="pack-add-form" id="pack-add-form" autocomplete="off">
+            <input type="text" id="pack-add-input" placeholder="준비물 추가 (예: 수영복, 어댑터)" aria-label="준비물 추가" maxlength="40">
+            <button type="submit" class="pack-add-btn">＋ 추가</button>
+          </form>
+        </div>
+      </details>
+    </section>`;
+  }
+
+  function bindPackingDetails() {
+    const det = $('#packing-details');
+    if (det) det.addEventListener('toggle', () => { packingOpen = det.open; });
+  }
+
+  function refreshPackingCard(trip) {
+    const cur = $('#packing-card');
+    if (!cur) return;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = renderPackingCard(trip);
+    const fresh = tmp.firstElementChild;
+    if (fresh) cur.replaceWith(fresh);
+    bindPackingDetails();
+  }
+
   function renderBookings() {
     const trip = getTrip();
     const head = $('#bookings-head');
@@ -1780,7 +2085,8 @@
 
     const all = trip.bookings;
     const done = all.filter((b) => b.status === 'done').length;
-    const cost = all.reduce((s, b) => s + (Number(String(b.cost || '').replace(/[^\d]/g, '')) || 0), 0);
+    const cost = tripCostTotal(trip);
+    const costCount = all.filter((b) => costNumber(b.cost) > 0).length;
 
     head.innerHTML = `
       <div class="bookings-head">
@@ -1791,7 +2097,14 @@
         <div class="book-summary">
           <div class="bs"><b>${done}/${all.length}</b><span>예약 체크</span></div>
           <div class="bs"><b>${trip.days.reduce((s, d) => s + d.spots.length, 0)}</b><span>코스 장소</span></div>
-          <div class="bs"><b>${cost ? (cost >= 10000 ? Math.round(cost / 10000).toLocaleString('ko-KR') + '만' : cost.toLocaleString('ko-KR') + '원') : '-'}</b><span>예상 비용</span></div>
+          <div class="bs bs-cost"><b>${cost ? wonExact(cost) : '-'}</b><span>총 입력 경비</span></div>
+        </div>
+        <div class="book-budget" role="status" aria-label="총 입력 경비 ${wonExact(cost)}">
+          <div class="bb-left">
+            <span class="bb-label">💰 총 입력 경비</span>
+            <span class="bb-sub">${costCount ? `예약 ${costCount}건의 비용 자동 합계` : '예약 항목에 비용을 입력하면 자동으로 합산돼요'}</span>
+          </div>
+          <b class="bb-value">${wonExact(cost)}</b>
         </div>
       </div>`;
 
@@ -1814,9 +2127,10 @@
         </div>
         ${items.length ? items.map((b) => bookingCard(b)).join('') : `<div class="book-empty">${t.empty}</div>`}
       </section>`;
-    }).join('') + `<div class="book-cta"><button type="button" class="btn-secondary" style="width:100%" id="go-course">일정으로 돌아가기</button></div>`;
+    }).join('') + renderPackingCard(trip) + `<div class="book-cta"><button type="button" class="btn-secondary" style="width:100%" id="go-course">일정으로 돌아가기</button></div>`;
 
     const go = $('#go-course'); if (go) go.addEventListener('click', () => navigate('trip'));
+    bindPackingDetails();
   }
 
   function bookingCard(b) {
@@ -1843,6 +2157,25 @@
 
   function renderBookingEvents() {
     $('#bookings-body').addEventListener('click', (e) => {
+      const delPack = e.target.closest('[data-pack-del]');
+      if (delPack) {
+        const trip = getTrip(); if (!trip) return;
+        const items = getPacking(trip);
+        const idx = items.findIndex((x) => x.id === delPack.dataset.packDel);
+        if (idx < 0) return;
+        const removed = items.splice(idx, 1)[0];
+        save(); refreshPackingCard(trip);
+        toast(`${removed.label} 삭제`, {
+          label: '실행취소',
+          fn: () => {
+            const t2 = getTrip(); if (!t2) return;
+            const arr = getPacking(t2);
+            arr.splice(idx, 0, removed);
+            save(); refreshPackingCard(t2);
+          }
+        });
+        return;
+      }
       const add = e.target.closest('[data-add-booking]');
       if (add) return openBookingForm(add.dataset.addBooking);
       const item = e.target.closest('[data-booking]');
@@ -1867,6 +2200,33 @@
           fn: () => { trip.bookings.splice(i, 0, b); save(); renderBookings(); }
         });
       }
+    });
+    $('#bookings-body').addEventListener('change', (e) => {
+      const cb = e.target.closest('[data-pack-toggle]');
+      if (!cb) return;
+      const trip = getTrip(); if (!trip) return;
+      const it = getPacking(trip).find((x) => x.id === cb.dataset.packToggle);
+      if (!it) return;
+      it.checked = !!cb.checked;
+      save();
+      refreshPackingCard(trip);
+      const again = document.querySelector(`[data-pack-toggle="${cb.dataset.packToggle}"]`);
+      if (again) again.focus({ preventScroll: true });
+      toast(it.checked ? `준비 완료 · ${it.label}` : `${it.label} 체크 해제`);
+    });
+    $('#bookings-body').addEventListener('submit', (e) => {
+      if (!e.target || e.target.id !== 'pack-add-form') return;
+      e.preventDefault();
+      const trip = getTrip(); if (!trip) return;
+      const input = $('#pack-add-input', e.target);
+      const label = input ? input.value.trim() : '';
+      if (!label) { toast('준비물 이름을 입력해 주세요'); return; }
+      const items = getPacking(trip);
+      if (items.some((x) => String(x.label).toLowerCase() === label.toLowerCase())) { toast('이미 목록에 있어요'); return; }
+      items.push({ id: uid(), label, checked: false, custom: true });
+      save(); refreshPackingCard(trip);
+      const nextInput = $('#pack-add-input'); if (nextInput) nextInput.focus({ preventScroll: true });
+      toast(`${label} 추가`);
     });
   }
 
@@ -2046,6 +2406,8 @@
       base,
       transit,
       bookings,
+      packing: normalizePacking(raw.packing),
+      transitCandidates: normalizeTransitCandidates(raw.transitCandidates),
       createdAt: Number(raw.createdAt) || Date.now()
     };
   }
