@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>트립메이트 · 여행 일정 플래너</title>
+<meta name="description" content="목적지만 고르면 동선까지 정리된 하루 코스, SNS 인기 맛집·카페, 숙소·교통·식당 예약까지 한 곳에서.">
+<meta name="theme-color" content="#C05F3C">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="트립메이트">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="app-shell">
+
+  <header class="app-bar" id="app-bar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 3 3 10.5l6.2 2.4L21 3Z"/><path d="M9.2 12.9 11 21l3.4-5.6"/>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <b>트립메이트</b>
+        <i>여행 일정 플래너</i>
+      </span>
+    </div>
+    <button type="button" class="install-btn" id="btn-install-top" aria-label="홈 화면에 앱으로 설치하기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3v11"/><path d="m7.5 9.5 4.5 4.5 4.5-4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+      </svg>
+      <span>앱 설치</span>
+    </button>
+  </header>
+
+  <main id="main">
+
+    <!-- ================= 여행 (홈) ================= -->
+    <section class="screen" id="screen-home" aria-label="여행 설정">
+      <div class="hero">
+        <p class="eyebrow">TRIPMATE · 오늘의 여행</p>
+        <h1>어디로<br>떠나볼까요?</h1>
+        <p class="hero-sub">목적지를 고르면 이동 동선까지 정리한<br>하루 코스를 만들어 드려요.</p>
+        <div class="hero-stamp" aria-hidden="true">
+          <svg viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="47" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 4"/>
+            <circle cx="50" cy="50" r="38" fill="none" stroke="currentColor" stroke-width="1"/>
+            <text x="50" y="47" text-anchor="middle" font-size="11" fill="currentColor" letter-spacing="1">TRIP</text>
+            <text x="50" y="61" text-anchor="middle" font-size="11" fill="currentColor" letter-spacing="1">MATE</text>
+          </svg>
+        </div>
+      </div>
+
+      <form class="card setup-card" id="setup-form" autocomplete="off">
+        <div class="card-head">
+          <h2>새 여행 만들기</h2>
+          <span class="badge-soft">3초 완성</span>
+        </div>
+
+        <p class="field-label">목적지</p>
+        <div class="chip-grid" id="dest-chips" role="group" aria-label="인기 목적지 선택"></div>
+        <div class="custom-dest">
+          <input type="text" id="custom-dest" placeholder="다른 도시를 직접 입력 (예: 통영, 후쿠오카)" aria-label="직접 입력한 목적지">
+          <button type="button" class="ghost-btn" id="btn-clear-custom" hidden>지우기</button>
+        </div>
+
+        <div class="date-row">
+          <label class="date-field">
+            <span>가는 날</span>
+            <input type="date" id="start-date">
+          </label>
+          <span class="date-arrow" aria-hidden="true">→</span>
+          <label class="date-field">
+            <span>오는 날</span>
+            <input type="date" id="end-date">
+          </label>
+        </div>
+        <p class="day-count" id="day-count">날짜를 선택해 주세요</p>
+
+        <p class="field-label">여행 스타일</p>
+        <div class="chip-row" id="style-chips" role="group" aria-label="여행 스타일 선택"></div>
+
+        <button type="submit" class="btn-primary" id="btn-generate">
+          <span>코스 자동 생성</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13"/><path d="m12 5 7 7-7 7"/></svg>
+        </button>
+        <p class="form-hint" id="form-hint">장소는 나중에 얼마든지 바꿀 수 있어요.</p>
+      </form>
+
+      <div class="install-hint" id="install-hint">
+        <div class="install-hint-icon" aria-hidden="true">📲</div>
+        <div class="ih-body">
+          <b>폰에 앱으로 설치할 수 있어요</b>
+          <p>Android Chrome은 <b>⋮ → 홈 화면에 추가</b>, iPhone Safari는 <b>공유 → 홈 화면에 추가</b>를 누르면 앱처럼 열려요.</p>
+          <button type="button" class="text-btn" id="btn-install-inline">설치 방법 보기 →</button>
+        </div>
+        <button type="button" class="hint-x" id="install-hint-dismiss" aria-label="설치 안내 닫기">✕</button>
+      </div>
+
+      <section class="trip-list-wrap" id="trip-list-wrap" hidden>
+        <div class="section-head">
+          <h2>내 여행</h2>
+          <span class="section-count" id="trip-count"></span>
+        </div>
+        <div class="trip-list" id="trip-list"></div>
+      </section>
+    </section>
+
+    <!-- ================= 일정 (코스) ================= -->
+    <section class="screen" id="screen-trip" aria-label="여행 일정" hidden>
+      <div id="trip-hero"></div>
+      <div class="day-tabs-wrap">
+        <div class="day-tabs" id="day-tabs" role="tablist" aria-label="일자 선택"></div>
+      </div>
+      <div id="trip-body"></div>
+      <div class="trip-bottom-space"></div>
+    </section>
+
+    <!-- ================= 예약 ================= -->
+    <section class="screen" id="screen-bookings" aria-label="예약 관리" hidden>
+      <div id="bookings-head"></div>
+      <div id="bookings-body"></div>
+      <div class="trip-bottom-space"></div>
+    </section>
+
+  </main>
+
+  <nav class="tabbar" id="tabbar" aria-label="주요 메뉴">
+    <button type="button" class="tab" data-screen="home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+      <span>여행</span>
+    </button>
+    <button type="button" class="tab" data-screen="trip">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/><path d="M8 14h3v3H8z"/></svg>
+      <span>일정</span>
+    </button>
+    <button type="button" class="tab" data-screen="bookings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5V6a1.5 1.5 0 0 1 1.5-1.5h13A1.5 1.5 0 0 1 20 6v2.5a3 3 0 0 0 0 5.9V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18v-3.6a3 3 0 0 0 0-5.9Z"/><path d="M10 8.5v7"/></svg>
+      <span>예약</span>
+    </button>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="modal-root" id="modal-root" hidden></div>
+  <div class="sheet-root" id="sheet-root" hidden></div>
+</div>
+
+<script src="./data.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>

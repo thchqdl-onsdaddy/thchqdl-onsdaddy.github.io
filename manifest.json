@@ -1,0 +1,50 @@
+{
+  "name": "트립메이트 · 여행 일정 플래너",
+  "short_name": "트립메이트",
+  "description": "목적지를 고르면 동선까지 정리된 하루 코스, SNS 인기 맛집·카페, 숙소·교통·식당 예약까지 한 곳에서.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "portrait",
+  "background_color": "#FBF5EA",
+  "theme_color": "#C05F3C",
+  "categories": ["travel", "lifestyle", "productivity"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "새 여행 만들기",
+      "short_name": "새 여행",
+      "url": "./#/home",
+      "description": "목적지를 고르고 코스를 자동으로 만들기"
+    },
+    {
+      "name": "예약 허브",
+      "short_name": "예약",
+      "url": "./#/bookings",
+      "description": "숙소 · 교통 · 식당 예약 확인"
+    }
+  ]
+}
