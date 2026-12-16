@@ -354,6 +354,63 @@ input,select,textarea{font-size:16px;}
   padding:6px 9px;font-size:11px;font-weight:700;color:var(--ink-soft);
 }
 
+/* 출발지 → 목적지 교통편 카드 */
+.transit-card{
+  position:relative;display:grid;grid-template-columns:36px 1fr auto;align-items:center;gap:11px;
+  margin-top:11px;padding:11px 12px 11px 14px;border-radius:16px;overflow:hidden;
+  border:1px solid rgba(192,95,60,.24);
+  background:linear-gradient(135deg,rgba(192,95,60,.10),rgba(255,253,248,.94) 62%);
+}
+.transit-card::before{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:3px;
+  background:linear-gradient(180deg,var(--terracotta),rgba(192,95,60,.22));
+}
+.transit-card.is-empty{border-style:dashed;background:rgba(255,253,248,.72);}
+.transit-card.is-empty::before{background:rgba(192,95,60,.25);}
+.transit-card .tc-icon{
+  width:36px;height:36px;flex:none;border-radius:11px;display:grid;place-items:center;
+  background:rgba(192,95,60,.14);font-size:16px;
+}
+.transit-card .tc-body{min-width:0;}
+.transit-card .tc-title{
+  display:flex;align-items:center;gap:5px;flex-wrap:wrap;
+  font-size:12.5px;font-weight:800;letter-spacing:-.2px;line-height:1.35;
+}
+.transit-card.is-empty .tc-title{color:var(--ink-soft);}
+.transit-card .tc-badge{
+  font-size:9.5px;font-weight:800;color:var(--terracotta-deep);
+  background:rgba(192,95,60,.13);border-radius:6px;padding:2px 5px;letter-spacing:-.1px;
+}
+.transit-card .tc-sub{
+  margin-top:2px;font-size:11px;color:var(--ink-faint);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums;
+}
+.transit-card .tc-actions{display:flex;flex-direction:column;gap:5px;flex:none;}
+.transit-card .tc-actions .bc-btn{white-space:nowrap;text-align:center;}
+.bc-btn-strong{background:var(--ink);border-color:var(--ink);color:#FDF7EC;}
+.bc-btn-strong:active{opacity:.86;}
+
+/* 시트 안 섹션 라벨 */
+.sheet-group{
+  margin:14px 2px 8px;font-size:10.5px;font-weight:800;letter-spacing:1.2px;
+  text-transform:uppercase;color:var(--ink-faint);
+}
+.sheet-group:first-of-type{margin-top:2px;}
+.field-label .opt-tag{
+  font-size:9.5px;font-weight:700;letter-spacing:0;text-transform:none;
+  color:var(--ink-faint);background:rgba(42,33,28,.06);border-radius:6px;padding:1px 5px;
+  margin-left:4px;vertical-align:1px;
+}
+.mode-chip{padding:7px 10px;font-size:12px;}
+.pickle-link{
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  margin-top:10px;padding:12px 14px;border-radius:13px;
+  border:1px dashed rgba(192,95,60,.5);background:rgba(192,95,60,.07);
+  color:var(--terracotta-deep);font-size:13px;font-weight:800;
+}
+.pickle-link:active{background:rgba(192,95,60,.14);}
+
 /* ================= 일자 탭 ================= */
 .day-tabs-wrap{
   position:sticky;top:calc(var(--bar-h) + var(--safe-top));z-index:30;

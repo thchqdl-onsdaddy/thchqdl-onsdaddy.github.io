@@ -45,6 +45,32 @@
   const CAT_ICON = { 관광: '🏛️', 맛집: '🍽️', 카페: '☕', 해변: '🏖️', 야경: '🌃', 체험: '🎡', 시장: '🧺', 쇼핑: '🛍️', 숙소: '🏨' };
   const catIcon = (c) => CAT_ICON[c] || '📍';
 
+  /* ---------------- 출발지 · 교통편 ---------------- */
+  const TRANSIT_MODES = [
+    { key: 'car', label: '자가용·렌터카', ico: '🚗' },
+    { key: 'ktx', label: 'KTX·기차', ico: '🚄' },
+    { key: 'flight', label: '항공', ico: '✈️' },
+    { key: 'bus', label: '고속·시외버스', ico: '🚌' }
+  ];
+  const TRANSIT_TRAVELMODE = { car: 'driving', ktx: 'transit', bus: 'transit', flight: 'transit' };
+  const transitMode = (key) => TRANSIT_MODES.find((m) => m.key === key) || null;
+  const emptyTransit = () => ({ origin: '', mode: '', departTime: '', returnTime: '', ref: '', memo: '' });
+
+  function normalizeTransit(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const out = {
+      origin: String(raw.origin == null ? '' : raw.origin).trim(),
+      mode: transitMode(raw.mode) ? raw.mode : '',
+      departTime: String(raw.departTime == null ? '' : raw.departTime).trim(),
+      returnTime: String(raw.returnTime == null ? '' : raw.returnTime).trim(),
+      ref: String(raw.ref == null ? '' : raw.ref).trim(),
+      memo: String(raw.memo == null ? '' : raw.memo).trim()
+    };
+    const filled = out.origin || out.mode || out.departTime || out.returnTime || out.ref || out.memo;
+    return filled ? out : null;
+  }
+  const getTransit = (trip) => (trip ? normalizeTransit(trip.transit) : null);
+
   const haversine = (a, b) => {
     if (!a || !b || a.lat == null || b.lat == null) return 0;
     const R = 6371000, rad = (x) => (x * Math.PI) / 180;
@@ -186,8 +212,10 @@
      홈 — 여행 설정
      ============================================================ */
   function draft() {
-    if (!state.draft) state.draft = { destKey: null, custom: '', style: 'couple', start: '', end: '' };
+    if (!state.draft) state.draft = { destKey: null, custom: '', style: 'couple', start: '', end: '', origin: '', mode: '' };
     const d = state.draft;
+    if (d.origin == null) d.origin = '';
+    if (d.mode == null) d.mode = '';
     if (!d.start || !d.end) {
       const s = addDays(new Date(), 7);
       d.start = toISO(s);
@@ -232,15 +260,28 @@
       : `${n}일 일정 · ${fmtShort(d.start)} ~ ${fmtShort(d.end)}`;
   }
 
+  function renderTransitModeChips() {
+    const d = draft();
+    const host = $('#transit-mode-chips');
+    if (!host) return;
+    host.innerHTML = TRANSIT_MODES.map((m) =>
+      `<button type="button" class="style-chip mode-chip" data-mode="${m.key}" aria-pressed="${d.mode === m.key}">
+        <span aria-hidden="true">${m.ico}</span>${esc(m.label)}</button>`
+    ).join('');
+  }
+
   function syncSetupUI() {
     const d = draft();
     const customEl = $('#custom-dest');
     if (customEl.value !== d.custom) customEl.value = d.custom;
     $('#btn-clear-custom').hidden = !d.custom;
+    const originEl = $('#trip-origin');
+    if (originEl && originEl.value !== d.origin) originEl.value = d.origin;
     $('#start-date').value = d.start || '';
     $('#end-date').value = d.end || '';
     renderDestChips();
     renderStyleChips();
+    renderTransitModeChips();
     renderDayCount();
   }
 
@@ -341,11 +382,31 @@
       if (daysBetween(d.start, d.end) < 1) { toast('오는 날을 다시 확인해 주세요'); return; }
 
       const trip = buildTrip(d.destKey, customName, d.start, d.end, d.style);
+      trip.transit = normalizeTransit({ origin: d.origin, mode: d.mode });
       state.trips.unshift(trip);
       state.activeTripId = trip.id;
       save();
       toast(`${trip.destination} ${trip.days.length}일 코스를 만들었어요`);
       navigate('trip');
+    });
+
+    const originEl = $('#trip-origin');
+    if (originEl) originEl.addEventListener('input', () => {
+      draft().origin = originEl.value.trim();
+      save();
+    });
+    const modeWrap = $('#transit-mode-chips');
+    if (modeWrap) modeWrap.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-mode]');
+      if (!b) return;
+      const d = draft();
+      d.mode = d.mode === b.dataset.mode ? '' : b.dataset.mode;
+      save();
+      renderTransitModeChips();
+      const label = transitMode(d.mode);
+      $('#form-hint').textContent = label
+        ? `${label.label} 기준으로 경로·예매 링크를 준비해 둘게요.`
+        : '여행을 만든 뒤 일정 화면에서 교통편을 등록할 수 있어요.';
     });
 
     $('#trip-list').addEventListener('click', (e) => {
@@ -464,6 +525,7 @@
       style,
       days,
       base: null,
+      transit: null,
       bookings: [],
       createdAt: Date.now()
     };
@@ -521,6 +583,33 @@
      ============================================================ */
   let dayFilter = 'all';
 
+  function renderTransitCard(trip) {
+    const tr = getTransit(trip);
+    const mode = tr ? transitMode(tr.mode) : null;
+    const hasOrigin = !!(tr && tr.origin);
+    const title = (hasOrigin || mode)
+      ? `${hasOrigin ? tr.origin : '출발지'} → ${trip.destination}`
+      : '출발지·교통편을 등록해 보세요';
+    const parts = [];
+    if (tr && tr.departTime) parts.push(`가는 편 ${tr.departTime}`);
+    if (tr && tr.returnTime) parts.push(`오는 편 ${tr.returnTime}`);
+    if (tr && tr.ref) parts.push(tr.ref);
+    const sub = parts.length
+      ? parts.join(' · ')
+      : '경로·예매에서 길찾기와 예매처를 한 번에 열 수 있어요';
+    return `<div class="transit-card${tr ? '' : ' is-empty'}">
+        <div class="tc-icon" aria-hidden="true">${mode ? mode.ico : '🧭'}</div>
+        <div class="tc-body">
+          <div class="tc-title">${esc(title)}${mode ? `<span class="tc-badge">${esc(mode.label)}</span>` : ''}</div>
+          <div class="tc-sub">${esc(sub)}</div>
+        </div>
+        <div class="tc-actions">
+          <button type="button" class="bc-btn" data-trip-act="transit">${tr ? '수정' : '등록'}</button>
+          <button type="button" class="bc-btn bc-btn-strong" data-trip-act="transit-route">경로·예매</button>
+        </div>
+      </div>`;
+  }
+
   function renderTrip() {
     const trip = getTrip();
     if (!trip) {
@@ -575,6 +664,7 @@
           </button>
         </div>
       </div>
+      ${renderTransitCard(trip)}
       <div class="base-card">
         <div class="bc-icon" aria-hidden="true">🏨</div>
         <div class="bc-body">
@@ -765,7 +855,7 @@
         confirmLabel: '다시 짜기',
         onConfirm: () => {
           const fresh = buildTrip(trip.destKey, trip.destination, trip.startDate, trip.endDate, trip.style);
-          fresh.id = trip.id; fresh.bookings = trip.bookings; fresh.base = trip.base; fresh.createdAt = trip.createdAt;
+          fresh.id = trip.id; fresh.bookings = trip.bookings; fresh.base = trip.base; fresh.transit = trip.transit; fresh.createdAt = trip.createdAt;
           state.trips = state.trips.map((t) => (t.id === trip.id ? fresh : t));
           save(); dayFilter = 'all'; renderTrip(); toast('새 코스를 만들었어요');
         }
@@ -788,6 +878,8 @@
       return;
     }
     if (act === 'base') return openBaseForm(trip);
+    if (act === 'transit') return openTransitForm(trip);
+    if (act === 'transit-route') return openTransitRouteSheet(trip);
     if (act === 'bookings') return navigate('bookings');
   }
 
@@ -981,6 +1073,126 @@
         trip.base = { name, addr: $('#base-addr', root).value.trim(), checkin: $('#base-checkin', root).value.trim() };
         save(); closeOverlays(); renderTrip(); toast('숙소를 등록했어요');
       });
+    });
+  }
+
+  /* ---------------- 출발지 · 교통편 등록 / 경로·예매 ---------------- */
+  function openTransitForm(trip) {
+    const tr = getTransit(trip) || emptyTransit();
+    openModal(`
+      <div class="modal-head">
+        <div><h2>출발지 · 교통편</h2><p class="modal-sub">${esc(trip.destination)}까지 어떻게 갈지 정리해 둘게요.</p></div>
+        <button type="button" class="close-x" data-close aria-label="닫기">✕</button>
+      </div>
+      <form id="transit-form" autocomplete="off">
+        <div class="field">
+          <label for="tr-origin">출발지</label>
+          <input id="tr-origin" type="text" placeholder="예: 서울, 대전, 부산" value="${esc(tr.origin)}">
+        </div>
+        <p class="field-label">이동 수단</p>
+        <div class="chip-row" id="tr-modes" role="group" aria-label="이동 수단 선택">
+          ${TRANSIT_MODES.map((m) => `<button type="button" class="style-chip mode-chip" data-tr-mode="${m.key}" aria-pressed="${tr.mode === m.key}">
+            <span aria-hidden="true">${m.ico}</span>${esc(m.label)}</button>`).join('')}
+        </div>
+        <div class="date-row" style="margin-top:14px">
+          <label class="date-field"><span>가는 편 시간</span><input type="time" id="tr-depart" value="${esc(tr.departTime)}"></label>
+          <span class="date-arrow" aria-hidden="true">→</span>
+          <label class="date-field"><span>오는 편 시간</span><input type="time" id="tr-return" value="${esc(tr.returnTime)}"></label>
+        </div>
+        <div class="field">
+          <label for="tr-ref">편명 · 차량 (선택)</label>
+          <input id="tr-ref" type="text" placeholder="예: KE1201 / KTX 101호 4호차" value="${esc(tr.ref)}">
+        </div>
+        <div class="field">
+          <label for="tr-memo">메모 (선택)</label>
+          <input id="tr-memo" type="text" placeholder="예: 공항 리무진 05:10 탑승" value="${esc(tr.memo)}">
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn-secondary" data-close>취소</button>
+          <button type="submit" class="btn-primary">저장</button>
+        </div>
+      </form>`, (root) => {
+      let mode = tr.mode || '';
+      const paintModes = () => $$('[data-tr-mode]', root).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.trMode === mode)));
+      $('#tr-modes', root).addEventListener('click', (e) => {
+        const b = e.target.closest('[data-tr-mode]');
+        if (!b) return;
+        mode = mode === b.dataset.trMode ? '' : b.dataset.trMode;
+        paintModes();
+      });
+      $('#transit-form', root).addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const next = normalizeTransit({
+          origin: $('#tr-origin', root).value,
+          mode,
+          departTime: $('#tr-depart', root).value,
+          returnTime: $('#tr-return', root).value,
+          ref: $('#tr-ref', root).value,
+          memo: $('#tr-memo', root).value
+        });
+        trip.transit = next;
+        save(); closeOverlays(); renderTrip();
+        toast(next ? '출발지·교통편을 저장했어요' : '출발지·교통편을 비웠어요');
+      });
+    });
+  }
+
+  function transitBookingLinks(origin, dest, mode) {
+    const o = origin || '서울';
+    if (mode === 'ktx') return [
+      { name: '코레일 KTX', ico: '🚄', desc: 'KTX · ITX 승차권 예매', url: 'https://www.letskorail.com/' },
+      { name: 'SRT', ico: '🚅', desc: 'SRT 승차권 예매', url: 'https://etk.srail.kr/' },
+      { name: '네이버 기차', ico: '🟢', desc: `${o} → ${dest} 시간표`, url: `https://search.naver.com/search.naver?query=${encodeURIComponent(`${o} ${dest} 기차 시간표`)}` }
+    ];
+    if (mode === 'flight') return [
+      { name: '네이버 항공권', ico: '✈️', desc: '국내선 · 국제선 최저가', url: 'https://flight.naver.com/' },
+      { name: '스카이스캐너', ico: '🛫', desc: '항공권 가격 비교', url: 'https://www.skyscanner.co.kr/' },
+      { name: '구글 항공권', ico: '🔵', desc: `${o} → ${dest} 항공편`, url: `https://www.google.com/travel/flights?q=${encodeURIComponent(`Flights from ${o} to ${dest}`)}` }
+    ];
+    if (mode === 'bus') return [
+      { name: '티머니GO', ico: '🚌', desc: '고속 · 시외버스 예매', url: 'https://www.tmoneygo.com/' },
+      { name: '코버스', ico: '🎫', desc: '고속버스 예매', url: 'https://www.kobus.co.kr/' },
+      { name: '네이버 버스', ico: '🟢', desc: `${o} → ${dest} 시간표`, url: `https://search.naver.com/search.naver?query=${encodeURIComponent(`${o} ${dest} 버스 시간표`)}` }
+    ];
+    return [
+      { name: '쏘카', ico: '🚗', desc: '카셰어링 · 렌터카 예약', url: 'https://www.socar.kr/' },
+      { name: '롯데렌터카', ico: '🔑', desc: '제주 · 전국 렌터카', url: 'https://www.lotterentacar.net/' },
+      { name: '네이버 지도', ico: '🟢', desc: `${o} → ${dest} 자동차 경로`, url: `https://map.naver.com/p/search/${encodeURIComponent(`${o} ${dest}`)}` }
+    ];
+  }
+
+  function openTransitRouteSheet(trip) {
+    const tr = getTransit(trip) || emptyTransit();
+    const origin = tr.origin || '출발지';
+    const mode = transitMode(tr.mode);
+    const travel = mode ? TRANSIT_TRAVELMODE[mode.key] : 'transit';
+    const routes = routeLinks({ name: tr.origin || '출발지', lat: null, lng: null }, { name: trip.destination, lat: null, lng: null }, travel);
+    const bookings = transitBookingLinks(tr.origin, trip.destination, tr.mode);
+    const timeLine = [
+      tr.departTime ? `가는 편 ${tr.departTime}` : '',
+      tr.returnTime ? `오는 편 ${tr.returnTime}` : '',
+      tr.ref || ''
+    ].filter(Boolean).join(' · ');
+    openSheet(`
+      <div class="sheet-head">
+        <div>
+          <h2>경로 · 예매</h2>
+          <p class="sheet-sub">${esc(`${origin} → ${trip.destination}`)}${mode ? ' · ' + esc(mode.label) : ''}${timeLine ? '<br>' + esc(timeLine) : ''}</p>
+        </div>
+        <button type="button" class="close-x" data-close aria-label="닫기">✕</button>
+      </div>
+      <p class="sheet-group">길찾기</p>
+      ${routes.map(linkRow).join('')}
+      <p class="sheet-group">${esc(mode ? `${mode.label} 예매` : '예매 · 시간표')}</p>
+      ${bookings.map(linkRow).join('')}
+      ${tr.memo ? `<p class="install-note">📝 ${esc(tr.memo)}</p>` : ''}
+      <p class="install-note">요금과 좌석은 예매처에서 확인해 주세요. 출발지·교통편을 등록하면 시간과 예매처가 함께 정리돼요.</p>
+      <div class="form-actions">
+        <button type="button" class="btn-secondary" data-close>닫기</button>
+        <button type="button" class="btn-primary" id="tr-edit">출발지·교통편 수정</button>
+      </div>`, (root) => {
+      const edit = $('#tr-edit', root);
+      if (edit) edit.addEventListener('click', () => { closeOverlays(); setTimeout(() => openTransitForm(trip), 60); });
     });
   }
 
@@ -1378,6 +1590,7 @@
           checkin: String(rawBase.checkin == null ? '' : rawBase.checkin).trim()
         }
       : null;
+    const transit = normalizeTransit(raw.transit);
     const bookings = (Array.isArray(raw.bookings) ? raw.bookings : [])
       .filter((b) => b && typeof b === 'object' && String(b.title == null ? '' : b.title).trim())
       .map((b) => ({
@@ -1401,6 +1614,7 @@
       style,
       days,
       base,
+      transit,
       bookings,
       createdAt: Number(raw.createdAt) || Date.now()
     };
