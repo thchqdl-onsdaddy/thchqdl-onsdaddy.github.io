@@ -85,6 +85,276 @@
     return clamp(Math.round(12 + (m / 1000) * 1.1), 12, 55);
   };
 
+  /* ---------------- 교통편 자동 추천 엔진 ----------------
+     recommendTransit(originName, destKey, destName, days)
+     — 출발지·목적지 특성(섬/해외/거리/직행 철도)과 일정 시간(1일차 11:00 시작,
+       마지막 날 마지막 장소 종료)을 함께 보고 최적 수단·출발/귀가 시간을 제안합니다. */
+  const TRANSIT_CITIES = {
+    seoul:     { name: '서울', lat: 37.5665, lng: 126.9780, lines: ['gb', 'hn', 'jl', 'gw', 'gc', 'gj', 'jo'], airports: ['김포', '인천'], intl: '인천', aliases: ['서울', '강남', '홍대', '잠실', '여의도', '용산', '청량리', '영등포', '마포', '송파'] },
+    incheon:   { name: '인천', lat: 37.4563, lng: 126.7052, lines: ['gb', 'hn', 'jl', 'gw', 'gc', 'gj', 'jo'], airports: ['인천', '김포'], intl: '인천', aliases: ['인천', '송도', '부평'] },
+    suwon:     { name: '경기·수원', lat: 37.2636, lng: 127.0286, lines: ['gb', 'hn', 'jl', 'gw', 'gc', 'gj', 'jo'], airports: ['김포', '인천'], intl: '인천', aliases: ['수원', '경기', '분당', '판교', '성남', '용인', '고양', '일산', '안양', '부천', '평택', '화성', '남양주', '의정부', '안산', '시흥', '광명', '하남', '과천', '군포', '오산', '이천'] },
+    daejeon:   { name: '대전', lat: 36.3504, lng: 127.3845, lines: ['gb'], airports: ['청주', '김포'], intl: '인천', aliases: ['대전', '유성', '대덕'] },
+    sejong:    { name: '세종', lat: 36.4800, lng: 127.2890, lines: ['gb'], airports: ['청주', '김포'], intl: '인천', aliases: ['세종', '오송'] },
+    daegu:     { name: '대구', lat: 35.8714, lng: 128.6014, lines: ['gb'], airports: ['대구', '김해'], intl: '김해·인천', aliases: ['대구', '동대구'] },
+    busan:     { name: '부산', lat: 35.1796, lng: 129.0756, lines: ['gb'], airports: ['김해'], intl: '김해·인천', aliases: ['부산', '해운대', '서면', '광안리'] },
+    gwangju:   { name: '광주', lat: 35.1595, lng: 126.8526, lines: ['hn'], airports: ['광주', '무안'], intl: '인천·무안', aliases: ['광주', '광주송정'] },
+    ulsan:     { name: '울산', lat: 35.5384, lng: 129.3114, lines: ['gb'], airports: ['울산', '김해'], intl: '김해·인천', aliases: ['울산'] },
+    cheongju:  { name: '청주', lat: 36.6424, lng: 127.4890, lines: ['gb'], airports: ['청주'], intl: '청주·인천', aliases: ['청주'] },
+    jeonju:    { name: '전주', lat: 35.8242, lng: 127.1480, lines: ['jl'], airports: ['군산', '광주'], intl: '인천', aliases: ['전주', '전북', '익산', '군산'] },
+    gangneung: { name: '강릉', lat: 37.7519, lng: 128.8761, lines: ['gw'], airports: ['양양', '김포'], intl: '인천', aliases: ['강릉', '동해', '속초'] },
+    chuncheon: { name: '춘천', lat: 37.8813, lng: 127.7298, lines: ['gc'], airports: ['김포', '인천'], intl: '인천', aliases: ['춘천', '강촌', '가평', '남이섬'] },
+    jeju:      { name: '제주', lat: 33.4996, lng: 126.5312, island: true, lines: [], airports: ['제주'], intl: '제주', aliases: ['제주', '서귀포'] },
+    yeosu:     { name: '여수', lat: 34.7604, lng: 127.6622, lines: ['jl'], airports: ['여수', '광주'], intl: '인천', aliases: ['여수', '순천', '광양'] },
+    gyeongju:  { name: '경주', lat: 35.8562, lng: 129.2247, lines: ['gb'], airports: ['김해', '울산'], intl: '김해·인천', aliases: ['경주', '보문'] },
+    pohang:    { name: '포항', lat: 36.0190, lng: 129.3435, lines: ['gb'], airports: ['포항', '대구'], intl: '김해·인천', aliases: ['포항', '영덕', '울진'] },
+    mokpo:     { name: '목포', lat: 34.8118, lng: 126.3922, lines: ['hn'], airports: ['무안'], intl: '무안·인천', aliases: ['목포', '무안', '영광', '함평'] },
+    changwon:  { name: '창원', lat: 35.2280, lng: 128.6811, lines: ['gj'], airports: ['김해'], intl: '김해·인천', aliases: ['창원', '마산', '진해', '진주'] },
+    gimhae:    { name: '김해', lat: 35.2285, lng: 128.8894, lines: [], airports: ['김해'], intl: '김해·인천', aliases: ['김해'] },
+    wonju:     { name: '원주', lat: 37.3422, lng: 127.9202, lines: ['gw'], airports: ['원주', '김포'], intl: '인천', aliases: ['원주', '평창', '횡성'] },
+    cheonan:   { name: '천안', lat: 36.8151, lng: 127.1139, lines: ['gb'], airports: ['청주', '김포'], intl: '인천', aliases: ['천안', '아산'] },
+    andong:    { name: '안동', lat: 36.5684, lng: 128.7294, lines: ['jo'], airports: ['대구', '청주'], intl: '대구·인천', aliases: ['안동', '영주', '문경'] },
+    tongyeong: { name: '통영', lat: 34.8544, lng: 128.4331, lines: [], airports: ['사천', '김해'], intl: '김해·인천', aliases: ['통영', '거제', '남해'] }
+  };
+
+  const TRANSIT_DESTS = {
+    jeju:      { name: '제주도', lat: 33.4996, lng: 126.5312, island: true },
+    gangneung: { name: '강릉', lat: 37.7519, lng: 128.8761, railFactor: 1.45 },
+    busan:     { name: '부산', lat: 35.1796, lng: 129.0756 },
+    gyeongju:  { name: '경주', lat: 35.8562, lng: 129.2247, railFactor: 1.05 },
+    yeosu:     { name: '여수', lat: 34.7604, lng: 127.6622, railFactor: 1.2 },
+    jeonju:    { name: '전주', lat: 35.8242, lng: 127.1480, railFactor: 1.12 },
+    osaka:     { name: '오사카', lat: 34.6937, lng: 135.5023, international: true, flightMin: 95 },
+    tokyo:     { name: '도쿄', lat: 35.6762, lng: 139.6503, international: true, flightMin: 140 }
+  };
+
+  const round5min = (m) => Math.round(m / 5) * 5;
+  const padTime = (mins) => `${pad2(Math.floor(mins / 60))}:${pad2(mins % 60)}`;
+  const durText = (m) => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ' ' + (m % 60) + '분' : ''}` : `${m}분`);
+  const flightMinForKm = (km) => clamp(round5min(45 + km * 0.08), 65, 75);
+
+  function lookupTransitCity(input) {
+    const raw = String(input == null ? '' : input).trim();
+    if (!raw) return null;
+    const norm = raw.toLowerCase().replace(/[\s,.\-()/]+/g, '');
+    if (!norm) return null;
+    let best = null, bestLen = -1;
+    Object.keys(TRANSIT_CITIES).forEach((key) => {
+      const c = TRANSIT_CITIES[key];
+      [c.name].concat(c.aliases || []).forEach((al) => {
+        const a = String(al).toLowerCase().replace(/\s+/g, '');
+        if (!a) return;
+        if (norm === a) { if (a.length + 100 > bestLen) { best = key; bestLen = a.length + 100; } }
+        else if (norm.indexOf(a) !== -1 && a.length > bestLen) { best = key; bestLen = a.length; }
+      });
+    });
+    return best ? { key: best, city: TRANSIT_CITIES[best] } : null;
+  }
+
+  function resolveTransitDest(destKey, destName) {
+    if (destKey && TRANSIT_DESTS[destKey]) return { key: destKey, dest: TRANSIT_DESTS[destKey] };
+    const name = String(destName == null ? '' : destName).trim();
+    if (!name) return null;
+    if (/오사카|osaka/i.test(name)) return { key: 'osaka', dest: TRANSIT_DESTS.osaka };
+    if (/도쿄|tokyo/i.test(name)) return { key: 'tokyo', dest: TRANSIT_DESTS.tokyo };
+    const hit = lookupTransitCity(name);
+    if (!hit) return null;
+    const c = hit.city;
+    return { key: hit.key, dest: { name: c.name === '경기·수원' ? '수원' : c.name, lat: c.lat, lng: c.lng, island: !!c.island, railFactor: c.railFactor || 1 } };
+  }
+
+  function transitDaySpan(days) {
+    let day1Start = 11 * 60;
+    let lastEnd = 18 * 60;
+    if (Array.isArray(days) && days.length) {
+      const first = days[0] || {};
+      const s0 = computeSchedule(first.spots || [], 11 * 60);
+      if (s0.length) day1Start = s0[0];
+      const li = days.length - 1;
+      const spots = (days[li] && days[li].spots) || [];
+      if (spots.length) {
+        const st = li === 0 ? 11 * 60 : 9 * 60 + 30;
+        const times = computeSchedule(spots, st);
+        const lastSpot = spots[spots.length - 1];
+        lastEnd = times[times.length - 1] + (Number(lastSpot.min) || 60);
+      }
+    }
+    return { day1Start, lastEnd };
+  }
+
+  function recommendTransit(originName, destKey, destName, days) {
+    const rawOrigin = String(originName == null ? '' : originName).trim();
+    const dName = String(destName == null ? '' : destName).trim();
+    const destHit = resolveTransitDest(destKey, dName);
+    if (!destHit) {
+      return { ok: false, reason: dName ? `'${dName}' 목적지는 아직 추천 데이터가 없어요. 이동 수단을 직접 골라 주세요.` : '목적지를 고르면 최적 교통편을 추천해 드려요.' };
+    }
+    const originHit = lookupTransitCity(rawOrigin);
+    const origin = originHit ? originHit.city : null;
+    const originKey = originHit ? originHit.key : null;
+    const dest = destHit.dest;
+    const destLabel = dest.name || dName || '목적지';
+    const span = transitDaySpan(days);
+    const day1Text = padTime(span.day1Start);
+    const arrivalBuf = 30;
+    const nonFlightReturnBuf = 40;
+    const flightReturnBuf = 120;
+
+    const finish = (o) => {
+      const m = transitMode(o.mode) || { key: o.mode, label: o.mode, ico: '🧭' };
+      const departMin = clamp(round5min(span.day1Start - o.arriveBefore - o.durationMin), 6 * 60, 10 * 60);
+      const returnMin = clamp(round5min(span.lastEnd + o.returnBuffer), 6 * 60, 23 * 60 + 30);
+      const departTime = padTime(departMin);
+      const returnTime = padTime(returnMin);
+      return {
+        ok: true,
+        originKey: originKey, originName: origin ? origin.name : rawOrigin,
+        destKey: destHit.key, destName: destLabel,
+        distanceKm: Math.round(o.distanceKm || 0),
+        mode: m.key, modeLabel: m.label, ico: m.ico, durationMin: o.durationMin,
+        departMin: departMin, returnMin: returnMin, departTime: departTime, returnTime: returnTime,
+        day1StartMin: span.day1Start, lastDayEndMin: span.lastEnd,
+        why: o.why,
+        hint: `추천: ${m.ico} ${m.label} (${o.hintBody(departTime)})`,
+        detail: `${o.why} · 추천 출발 ${departTime} · 귀가 편 ${returnTime}`,
+        alternatives: o.alternatives || []
+      };
+    };
+
+    /* 1) 해외 — 항상 항공 (1일차 시작 2.5~3시간 전 도착 기준) */
+    if (dest.international) {
+      const fMin = dest.flightMin || 120;
+      const air = origin ? (origin.intl || '인천') : '인천';
+      const why = `${destLabel}은(는) 해외라 항공으로 가야 해요 · ${air} 출발 약 ${durText(fMin)} · 국제선은 공항에 2시간 전 도착을 권장해요`;
+      return finish({
+        mode: 'flight', durationMin: fMin, arriveBefore: 150, returnBuffer: 180,
+        distanceKm: origin ? haversine(origin, dest) / 1000 : 0,
+        why: why,
+        hintBody: (dep) => `${air} 출발 약 ${durText(fMin)} · 1일차 ${day1Text} 시작 기준 ${dep} 출발 권장`
+      });
+    }
+
+    /* 2) 섬(제주) — 항상 항공 */
+    if (dest.island) {
+      if (origin && origin.island) {
+        return finish({
+          mode: 'car', durationMin: 15, arriveBefore: arrivalBuf, returnBuffer: nonFlightReturnBuf, distanceKm: 0,
+          why: '같은 지역이에요 · 자가용이나 대중교통으로 약 15분이면 충분해요',
+          hintBody: (dep) => `약 15분 · 1일차 ${day1Text} 시작 기준 ${dep} 출발 권장`
+        });
+      }
+      const km = origin ? haversine(origin, dest) / 1000 : 0;
+      const fMin = km ? flightMinForKm(km) : 70;
+      const air = origin ? origin.airports.join('/') : '가까운 공항';
+      const why = `${destLabel}는 섬이라 항공이 가장 빠르고 편해요 · ${air} 출발 약 ${durText(fMin)} · 공항에서 시내까지 이동할 여유를 넉넉히 잡았어요`;
+      return finish({
+        mode: 'flight', durationMin: fMin, arriveBefore: 80, returnBuffer: flightReturnBuf,
+        distanceKm: km, why: why,
+        hintBody: (dep) => `${air} 출발 약 ${durText(fMin)} · 1일차 ${day1Text} 시작 기준 ${dep} 출발 권장`,
+        alternatives: km ? [{ mode: 'car', durationMin: round5min(12 + km * 0.79), note: '자가용·렌터카(배편 포함)' }] : []
+      });
+    }
+
+    /* 3) 제주에서 본토로 — 항공 */
+    if (origin && origin.island) {
+      const km = haversine(origin, dest) / 1000;
+      const fMin = flightMinForKm(km);
+      const destCity = TRANSIT_CITIES[destHit.key];
+      const air = destCity && destCity.airports ? destCity.airports.join('/') : '공항';
+      const why = `제주에서 본토로 가는 길은 항공이 가장 빨라요 · 제주 출발 ${air} 도착 약 ${durText(fMin)}`;
+      return finish({
+        mode: 'flight', durationMin: fMin, arriveBefore: 80, returnBuffer: flightReturnBuf,
+        distanceKm: km, why: why,
+        hintBody: (dep) => `제주 출발 ${air} 도착 약 ${durText(fMin)} · 1일차 ${day1Text} 시작 기준 ${dep} 출발 권장`
+      });
+    }
+
+    /* 4) 본토 — 출발지 좌표가 필요 (표에 없는 출발지는 안내만) */
+    if (!origin) {
+      return { ok: false, reason: `'${rawOrigin}' 출발지는 자동 추천 목록에 없어요. 서울·대전처럼 도시 이름을 입력하거나 이동 수단을 직접 골라 주세요.` };
+    }
+    const km = haversine(origin, dest) / 1000;
+    const kmLabel = Math.max(1, Math.round(km));
+    const destCity = TRANSIT_CITIES[destHit.key] || {};
+    const destLines = destCity.lines || [];
+    const directRail = (origin.lines || []).some((l) => destLines.indexOf(l) !== -1);
+    const carMin = round5min(Math.max(15, 12 + km * 0.79));
+    const busMin = round5min(Math.max(15, 15 + km * 0.72));
+    const railMin = round5min((15 + km * 0.37) * (dest.railFactor || 1));
+    const flightMin = flightMinForKm(km);
+    const flightNote = km >= 300 ? ` · ✈️ 항공(비행 약 ${durText(flightMin)})도 선택할 수 있어요` : '';
+
+    /* 4-1) <70km 또는 같은 지역 — 자가용 / 시내·광역 */
+    if (km < 70) {
+      const same = km < 3 || originKey === destHit.key;
+      const why = same
+        ? `같은 지역이에요 · 자가용이나 시내·광역버스로 약 ${durText(carMin)}이면 충분해요`
+        : `거리 약 ${kmLabel}km · 자가용(또는 시내·광역버스)으로 약 ${durText(carMin)}이면 가까워요`;
+      return finish({
+        mode: 'car', durationMin: carMin, arriveBefore: arrivalBuf, returnBuffer: nonFlightReturnBuf,
+        distanceKm: km, why: why,
+        hintBody: (dep) => `거리 약 ${kmLabel}km · 약 ${durText(carMin)} · 1일차 ${day1Text} 시작 기준 ${dep} 출발 권장`,
+        alternatives: [{ mode: 'bus', durationMin: busMin }]
+      });
+    }
+
+    /* 4-2) 70~160km — KTX vs 자가용 (직행 철도가 없으면 버스 vs 자가용) */
+    if (km <= 160) {
+      if (directRail && railMin <= carMin + 10) {
+        return finish({
+          mode: 'ktx', durationMin: railMin, arriveBefore: arrivalBuf, returnBuffer: nonFlightReturnBuf,
+          distanceKm: km,
+          why: `거리 약 ${kmLabel}km · KTX 이용 시 약 ${durText(railMin)}, 정체 없이 가장 빨라요 · 자가용은 약 ${durText(carMin)}`,
+          hintBody: (dep) => `거리 약 ${kmLabel}km · 약 ${durText(railMin)} · 1일차 ${day1Text} 시작 기준 ${dep} 출발 권장`,
+          alternatives: [{ mode: 'car', durationMin: carMin }, { mode: 'bus', durationMin: busMin }]
+        });
+      }
+      if (!directRail && busMin <= carMin + 10) {
+        return finish({
+          mode: 'bus', durationMin: busMin, arriveBefore: arrivalBuf, returnBuffer: nonFlightReturnBuf,
+          distanceKm: km,
+          why: `거리 약 ${kmLabel}km · 직접 가는 기차가 없어 고속버스가 편해요 (약 ${durText(busMin)} · 자가용 약 ${durText(carMin)})`,
+          hintBody: (dep) => `거리 약 ${kmLabel}km · 약 ${durText(busMin)} · 1일차 ${day1Text} 시작 기준 ${dep} 출발 권장`,
+          alternatives: [{ mode: 'car', durationMin: carMin }, { mode: 'ktx', durationMin: railMin, note: '환승 필요' }]
+        });
+      }
+      return finish({
+        mode: 'car', durationMin: carMin, arriveBefore: arrivalBuf, returnBuffer: nonFlightReturnBuf,
+        distanceKm: km,
+        why: `거리 약 ${kmLabel}km · 자가용이 가장 빨라요 (약 ${durText(carMin)}${directRail ? ` · KTX 약 ${durText(railMin)}` : ''})`,
+        hintBody: (dep) => `거리 약 ${kmLabel}km · 약 ${durText(carMin)} · 1일차 ${day1Text} 시작 기준 ${dep} 출발 권장`,
+        alternatives: directRail ? [{ mode: 'ktx', durationMin: railMin }, { mode: 'bus', durationMin: busMin }] : [{ mode: 'bus', durationMin: busMin }]
+      });
+    }
+
+    /* 4-3) 160km 초과 — KTX 우선 (직행 철도가 없으면 고속버스) */
+    if (directRail) {
+      return finish({
+        mode: 'ktx', durationMin: railMin, arriveBefore: arrivalBuf, returnBuffer: nonFlightReturnBuf,
+        distanceKm: km,
+        why: `거리 약 ${kmLabel}km · KTX 이용 시 약 ${durText(railMin)}, 정체 없이 가장 빨라요${flightNote}`,
+        hintBody: (dep) => `거리 약 ${kmLabel}km · 약 ${durText(railMin)} · 1일차 ${day1Text} 시작 기준 ${dep} 출발 권장`,
+        alternatives: (km >= 300 ? [{ mode: 'flight', durationMin: flightMin, note: '공항 이동·수속 별도' }] : []).concat([{ mode: 'car', durationMin: carMin }, { mode: 'bus', durationMin: busMin }])
+      });
+    }
+    if (busMin <= carMin + 10) {
+      return finish({
+        mode: 'bus', durationMin: busMin, arriveBefore: arrivalBuf, returnBuffer: nonFlightReturnBuf,
+        distanceKm: km,
+        why: `거리 약 ${kmLabel}km · 직행 기차가 없어 고속버스가 가장 편해요 (약 ${durText(busMin)} · 자가용 약 ${durText(carMin)})${flightNote}`,
+        hintBody: (dep) => `거리 약 ${kmLabel}km · 약 ${durText(busMin)} · 1일차 ${day1Text} 시작 기준 ${dep} 출발 권장`,
+        alternatives: [{ mode: 'car', durationMin: carMin }]
+      });
+    }
+    return finish({
+      mode: 'car', durationMin: carMin, arriveBefore: arrivalBuf, returnBuffer: nonFlightReturnBuf,
+      distanceKm: km,
+      why: `거리 약 ${kmLabel}km · 직행 기차가 없어 자가용이 가장 빨라요 (약 ${durText(carMin)})${flightNote}`,
+      hintBody: (dep) => `거리 약 ${kmLabel}km · 약 ${durText(carMin)} · 1일차 ${day1Text} 시작 기준 ${dep} 출발 권장`,
+      alternatives: [{ mode: 'bus', durationMin: busMin }]
+    });
+  }
+  window.recommendTransit = recommendTransit;
+
   /* ---------------- 저장소 ---------------- */
   const STORE_KEY = 'tripmate.v1';
   const DEFAULT_STATE = { trips: [], activeTripId: null, draft: null, flags: {} };
@@ -212,10 +482,11 @@
      홈 — 여행 설정
      ============================================================ */
   function draft() {
-    if (!state.draft) state.draft = { destKey: null, custom: '', style: 'couple', start: '', end: '', origin: '', mode: '' };
+    if (!state.draft) state.draft = { destKey: null, custom: '', style: 'couple', start: '', end: '', origin: '', mode: '', modeManual: false };
     const d = state.draft;
     if (d.origin == null) d.origin = '';
     if (d.mode == null) d.mode = '';
+    if (typeof d.modeManual !== 'boolean') d.modeManual = false;
     if (!d.start || !d.end) {
       const s = addDays(new Date(), 7);
       d.start = toISO(s);
@@ -260,14 +531,58 @@
       : `${n}일 일정 · ${fmtShort(d.start)} ~ ${fmtShort(d.end)}`;
   }
 
+  function draftDestName(d) {
+    if (d.destKey && window.TRIP_DATA[d.destKey]) return window.TRIP_DATA[d.destKey].name;
+    return (d.custom || '').trim();
+  }
+
+  function draftTransitReco(d) {
+    const dd = d || draft();
+    const destName = draftDestName(dd);
+    if (!dd.origin || !destName) return null;
+    return recommendTransit(dd.origin, dd.destKey, destName, null);
+  }
+
+  function refreshTransitSetup() {
+    const d = draft();
+    const rec = draftTransitReco(d);
+    if (rec && rec.ok && !d.modeManual) d.mode = rec.mode;
+    save();
+    renderTransitModeChips();
+    renderTransitReco();
+    return rec;
+  }
+
   function renderTransitModeChips() {
     const d = draft();
+    const rec = draftTransitReco(d);
     const host = $('#transit-mode-chips');
     if (!host) return;
-    host.innerHTML = TRANSIT_MODES.map((m) =>
-      `<button type="button" class="style-chip mode-chip" data-mode="${m.key}" aria-pressed="${d.mode === m.key}">
-        <span aria-hidden="true">${m.ico}</span>${esc(m.label)}</button>`
-    ).join('');
+    host.innerHTML = TRANSIT_MODES.map((m) => {
+      const isReco = !!(rec && rec.ok && rec.mode === m.key);
+      return `<button type="button" class="style-chip mode-chip${isReco ? ' is-reco' : ''}" data-mode="${m.key}" aria-pressed="${d.mode === m.key}">
+        <span aria-hidden="true">${m.ico}</span>${esc(m.label)}${isReco ? '<span class="reco-tag">추천</span>' : ''}</button>`;
+    }).join('');
+  }
+
+  function renderTransitReco() {
+    const el = $('#transit-reco');
+    if (!el) return;
+    const d = draft();
+    const destName = draftDestName(d);
+    if (!d.origin || !destName) {
+      el.hidden = true; el.textContent = ''; el.classList.remove('is-muted');
+      return;
+    }
+    const rec = draftTransitReco(d);
+    el.hidden = false;
+    if (rec && rec.ok) {
+      el.classList.remove('is-muted');
+      el.innerHTML = `💡 ${esc(rec.hint)}` + (d.mode !== rec.mode ? ' <button type="button" class="reco-apply" data-reco-apply>추천 적용</button>' : '');
+    } else {
+      el.classList.add('is-muted');
+      el.textContent = `💡 ${rec ? rec.reason : '출발지와 목적지를 입력하면 최적 교통편을 추천해 드려요.'}`;
+    }
   }
 
   function syncSetupUI() {
@@ -281,7 +596,7 @@
     $('#end-date').value = d.end || '';
     renderDestChips();
     renderStyleChips();
-    renderTransitModeChips();
+    refreshTransitSetup();
     renderDayCount();
   }
 
@@ -325,6 +640,7 @@
       const d = draft();
       d.destKey = b.dataset.dest;
       d.custom = '';
+      d.modeManual = false;
       save();
       syncSetupUI();
     });
@@ -334,8 +650,10 @@
       const d = draft();
       d.custom = customEl.value.trim();
       if (d.custom) d.destKey = null;
+      d.modeManual = false;
       $('#btn-clear-custom').hidden = !d.custom;
       renderDestChips();
+      refreshTransitSetup();
       $('#form-hint').textContent = d.custom
         ? `"${d.custom}" 일정은 SNS 인기 장소 찾기 버튼으로 채워요.`
         : '장소는 나중에 얼마든지 바꿀 수 있어요.';
@@ -343,9 +661,11 @@
     $('#btn-clear-custom').addEventListener('click', () => {
       const d = draft();
       d.custom = '';
+      d.modeManual = false;
       customEl.value = '';
       $('#btn-clear-custom').hidden = true;
       renderDestChips();
+      refreshTransitSetup();
     });
 
     $('#style-chips').addEventListener('click', (e) => {
@@ -382,7 +702,15 @@
       if (daysBetween(d.start, d.end) < 1) { toast('오는 날을 다시 확인해 주세요'); return; }
 
       const trip = buildTrip(d.destKey, customName, d.start, d.end, d.style);
-      trip.transit = normalizeTransit({ origin: d.origin, mode: d.mode });
+      const recFinal = d.origin ? recommendTransit(d.origin, trip.destKey, trip.destination, trip.days) : null;
+      const finalMode = d.mode || (recFinal && recFinal.ok ? recFinal.mode : '');
+      const useRecoTime = !!(recFinal && recFinal.ok && finalMode === recFinal.mode);
+      trip.transit = normalizeTransit({
+        origin: d.origin,
+        mode: finalMode,
+        departTime: useRecoTime ? recFinal.departTime : '',
+        returnTime: useRecoTime ? recFinal.returnTime : ''
+      });
       state.trips.unshift(trip);
       state.activeTripId = trip.id;
       save();
@@ -392,21 +720,35 @@
 
     const originEl = $('#trip-origin');
     if (originEl) originEl.addEventListener('input', () => {
-      draft().origin = originEl.value.trim();
+      const d = draft();
+      d.origin = originEl.value.trim();
+      d.modeManual = false;
       save();
+      refreshTransitSetup();
     });
     const modeWrap = $('#transit-mode-chips');
     if (modeWrap) modeWrap.addEventListener('click', (e) => {
       const b = e.target.closest('[data-mode]');
       if (!b) return;
       const d = draft();
-      d.mode = d.mode === b.dataset.mode ? '' : b.dataset.mode;
+      const key = b.dataset.mode;
+      d.mode = d.mode === key ? '' : key;
+      const rec = draftTransitReco(d);
+      d.modeManual = !(rec && rec.ok && rec.mode === d.mode);
       save();
       renderTransitModeChips();
+      renderTransitReco();
       const label = transitMode(d.mode);
       $('#form-hint').textContent = label
         ? `${label.label} 기준으로 경로·예매 링크를 준비해 둘게요.`
         : '여행을 만든 뒤 일정 화면에서 교통편을 등록할 수 있어요.';
+    });
+    const recoEl = $('#transit-reco');
+    if (recoEl) recoEl.addEventListener('click', (e) => {
+      if (!e.target.closest('[data-reco-apply]')) return;
+      const d = draft();
+      d.modeManual = false;
+      refreshTransitSetup();
     });
 
     $('#trip-list').addEventListener('click', (e) => {
@@ -597,16 +939,37 @@
     const sub = parts.length
       ? parts.join(' · ')
       : '경로·예매에서 길찾기와 예매처를 한 번에 열 수 있어요';
+    const rec = hasOrigin ? recommendTransit(tr.origin, trip.destKey, trip.destination, trip.days) : null;
+    let reason = '';
+    let suggest = '';
+    if (rec) {
+      if (rec.ok) {
+        reason = `💡 ${esc(rec.why)}`;
+        const recoMode = transitMode(rec.mode);
+        const differs = !tr || tr.mode !== rec.mode || tr.departTime !== rec.departTime || tr.returnTime !== rec.returnTime;
+        suggest = `<div class="tc-suggest">추천 일정 · 가는 편 ${esc(rec.departTime)}${recoMode ? ' (' + esc(recoMode.ico + ' ' + recoMode.label) + ')' : ''} · 오는 편 ${esc(rec.returnTime)}${differs ? ' <button type="button" class="reco-apply" data-trip-act="transit-auto">추천 적용</button>' : ''}</div>`;
+      } else {
+        reason = `💡 ${esc(rec.reason)}`;
+      }
+    }
+    const recoBadge = rec && rec.ok && tr && tr.mode !== rec.mode ? `<span class="tc-badge tc-badge-reco">✨ 추천 ${esc(rec.modeLabel)}</span>` : '';
+    const actions = hasOrigin
+      ? `<button type="button" class="bc-btn" data-trip-act="transit">수정</button>
+         <button type="button" class="bc-btn bc-btn-strong" data-trip-act="transit-route">경로·예매</button>`
+      : `<button type="button" class="bc-btn bc-btn-reco" data-trip-act="transit-auto">최적 교통편 추천</button>
+         <button type="button" class="bc-btn" data-trip-act="transit">등록</button>
+         <button type="button" class="bc-btn bc-btn-strong" data-trip-act="transit-route">경로·예매</button>`;
+    const icon = mode ? mode.ico : (rec && rec.ok ? rec.ico : '🧭');
     return `<div class="transit-card${tr ? '' : ' is-empty'}">
-        <div class="tc-icon" aria-hidden="true">${mode ? mode.ico : '🧭'}</div>
+        <div class="tc-icon" aria-hidden="true">${icon}</div>
         <div class="tc-body">
-          <div class="tc-title">${esc(title)}${mode ? `<span class="tc-badge">${esc(mode.label)}</span>` : ''}</div>
+          <div class="tc-title">${esc(title)}${mode ? `<span class="tc-badge">${esc(mode.label)}</span>` : ''}${recoBadge}</div>
           <div class="tc-sub">${esc(sub)}</div>
+          ${reason ? `<div class="tc-reason">${reason}</div>` : ''}
+          ${suggest}
         </div>
-        <div class="tc-actions">
-          <button type="button" class="bc-btn" data-trip-act="transit">${tr ? '수정' : '등록'}</button>
-          <button type="button" class="bc-btn bc-btn-strong" data-trip-act="transit-route">경로·예매</button>
-        </div>
+        <div class="tc-actions">${actions}</div>
+        
       </div>`;
   }
 
@@ -879,6 +1242,7 @@
     }
     if (act === 'base') return openBaseForm(trip);
     if (act === 'transit') return openTransitForm(trip);
+    if (act === 'transit-auto') return autoRecommendTransit(trip);
     if (act === 'transit-route') return openTransitRouteSheet(trip);
     if (act === 'bookings') return navigate('bookings');
   }
@@ -1076,9 +1440,41 @@
     });
   }
 
-  /* ---------------- 출발지 · 교통편 등록 / 경로·예매 ---------------- */
-  function openTransitForm(trip) {
+  /* ---------------- 출발지 · 교통편 등록 · 자동 추천 · 경로·예매 ---------------- */
+  function autoRecommendTransit(trip) {
+    const tr = getTransit(trip);
+    const d = state.draft || {};
+    const origin = ((tr && tr.origin) || d.origin || '').trim();
+    if (!origin) {
+      toast('출발지를 입력하면 최적 교통편을 추천해 드려요');
+      return openTransitForm(trip, { focusOrigin: true });
+    }
+    const rec = recommendTransit(origin, trip.destKey, trip.destination, trip.days);
+    if (!rec || !rec.ok) {
+      toast(rec && rec.reason ? rec.reason : '추천할 수 없는 출발지예요');
+      return openTransitForm(trip, { prefillOrigin: origin });
+    }
+    trip.transit = normalizeTransit({
+      origin: origin,
+      mode: rec.mode,
+      departTime: rec.departTime,
+      returnTime: rec.returnTime,
+      ref: tr ? tr.ref : '',
+      memo: tr ? tr.memo : ''
+    });
+    save(); renderTrip();
+    toast(`최적 교통편은 ${rec.ico} ${rec.modeLabel} · ${rec.departTime} 출발이에요`);
+  }
+
+  function openTransitForm(trip, opts) {
+    opts = opts || {};
     const tr = getTransit(trip) || emptyTransit();
+    const draftOrigin = state.draft && state.draft.origin ? String(state.draft.origin).trim() : '';
+    const initialOrigin = tr.origin || opts.prefillOrigin || draftOrigin || '';
+    const initialRec = initialOrigin ? recommendTransit(initialOrigin, trip.destKey, trip.destination, trip.days) : null;
+    const initialMode = tr.mode || (initialRec && initialRec.ok ? initialRec.mode : '');
+    const initialDepart = tr.departTime || (initialRec && initialRec.ok ? initialRec.departTime : '');
+    const initialReturn = tr.returnTime || (initialRec && initialRec.ok ? initialRec.returnTime : '');
     openModal(`
       <div class="modal-head">
         <div><h2>출발지 · 교통편</h2><p class="modal-sub">${esc(trip.destination)}까지 어떻게 갈지 정리해 둘게요.</p></div>
@@ -1087,17 +1483,18 @@
       <form id="transit-form" autocomplete="off">
         <div class="field">
           <label for="tr-origin">출발지</label>
-          <input id="tr-origin" type="text" placeholder="예: 서울, 대전, 부산" value="${esc(tr.origin)}">
+          <input id="tr-origin" type="text" placeholder="예: 서울, 대전, 부산" value="${esc(initialOrigin)}">
         </div>
+        <div class="reco-hint" id="tr-reco" role="status" aria-live="polite" hidden></div>
         <p class="field-label">이동 수단</p>
         <div class="chip-row" id="tr-modes" role="group" aria-label="이동 수단 선택">
-          ${TRANSIT_MODES.map((m) => `<button type="button" class="style-chip mode-chip" data-tr-mode="${m.key}" aria-pressed="${tr.mode === m.key}">
+          ${TRANSIT_MODES.map((m) => `<button type="button" class="style-chip mode-chip" data-tr-mode="${m.key}" aria-pressed="${initialMode === m.key}">
             <span aria-hidden="true">${m.ico}</span>${esc(m.label)}</button>`).join('')}
         </div>
         <div class="date-row" style="margin-top:14px">
-          <label class="date-field"><span>가는 편 시간</span><input type="time" id="tr-depart" value="${esc(tr.departTime)}"></label>
+          <label class="date-field"><span>가는 편 시간</span><input type="time" id="tr-depart" value="${esc(initialDepart)}"></label>
           <span class="date-arrow" aria-hidden="true">→</span>
-          <label class="date-field"><span>오는 편 시간</span><input type="time" id="tr-return" value="${esc(tr.returnTime)}"></label>
+          <label class="date-field"><span>오는 편 시간</span><input type="time" id="tr-return" value="${esc(initialReturn)}"></label>
         </div>
         <div class="field">
           <label for="tr-ref">편명 · 차량 (선택)</label>
@@ -1112,8 +1509,37 @@
           <button type="submit" class="btn-primary">저장</button>
         </div>
       </form>`, (root) => {
-      let mode = tr.mode || '';
+      let mode = initialMode;
       const paintModes = () => $$('[data-tr-mode]', root).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.trMode === mode)));
+      const currentReco = () => {
+        const o = $('#tr-origin', root).value.trim();
+        return o ? recommendTransit(o, trip.destKey, trip.destination, trip.days) : null;
+      };
+      const updateReco = () => {
+        const el = $('#tr-reco', root);
+        if (!el) return;
+        const rec = currentReco();
+        if (!rec) { el.hidden = true; el.innerHTML = ''; el.classList.remove('is-muted'); return; }
+        el.hidden = false;
+        if (rec.ok) {
+          el.classList.remove('is-muted');
+          el.innerHTML = `💡 ${esc(rec.why)}<br>추천 출발 ${esc(rec.departTime)} · 귀가 편 ${esc(rec.returnTime)} <button type="button" class="reco-apply" data-tr-apply>추천값 채우기</button>`;
+        } else {
+          el.classList.add('is-muted');
+          el.textContent = `💡 ${rec.reason}`;
+        }
+      };
+      $('#tr-origin', root).addEventListener('input', updateReco);
+      $('#tr-reco', root).addEventListener('click', (e) => {
+        if (!e.target.closest('[data-tr-apply]')) return;
+        const rec = currentReco();
+        if (!rec || !rec.ok) return;
+        mode = rec.mode; paintModes();
+        $('#tr-depart', root).value = rec.departTime;
+        $('#tr-return', root).value = rec.returnTime;
+        updateReco();
+        toast(`추천값을 채웠어요 · ${rec.ico} ${rec.modeLabel}`);
+      });
       $('#tr-modes', root).addEventListener('click', (e) => {
         const b = e.target.closest('[data-tr-mode]');
         if (!b) return;
@@ -1124,7 +1550,7 @@
         ev.preventDefault();
         const next = normalizeTransit({
           origin: $('#tr-origin', root).value,
-          mode,
+          mode: mode,
           departTime: $('#tr-depart', root).value,
           returnTime: $('#tr-return', root).value,
           ref: $('#tr-ref', root).value,
@@ -1134,6 +1560,8 @@
         save(); closeOverlays(); renderTrip();
         toast(next ? '출발지·교통편을 저장했어요' : '출발지·교통편을 비웠어요');
       });
+      updateReco();
+      if (opts.focusOrigin) { const el = $('#tr-origin', root); if (el && el.focus) { el.focus(); if (el.select) el.select(); } }
     });
   }
 
@@ -1173,6 +1601,7 @@
       tr.returnTime ? `오는 편 ${tr.returnTime}` : '',
       tr.ref || ''
     ].filter(Boolean).join(' · ');
+    const rec = tr.origin ? recommendTransit(tr.origin, trip.destKey, trip.destination, trip.days) : null;
     openSheet(`
       <div class="sheet-head">
         <div>
@@ -1185,6 +1614,7 @@
       ${routes.map(linkRow).join('')}
       <p class="sheet-group">${esc(mode ? `${mode.label} 예매` : '예매 · 시간표')}</p>
       ${bookings.map(linkRow).join('')}
+      ${rec && rec.ok ? `<div class="reco-hint" style="margin-top:12px">💡 ${esc(rec.detail)}</div>` : ''}
       ${tr.memo ? `<p class="install-note">📝 ${esc(tr.memo)}</p>` : ''}
       <p class="install-note">요금과 좌석은 예매처에서 확인해 주세요. 출발지·교통편을 등록하면 시간과 예매처가 함께 정리돼요.</p>
       <div class="form-actions">

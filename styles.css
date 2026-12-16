@@ -405,11 +405,59 @@ input,select,textarea{font-size:16px;}
 .mode-chip{padding:7px 10px;font-size:12px;}
 .pickle-link{
   display:flex;align-items:center;justify-content:center;gap:6px;
-  margin-top:10px;padding:12px 14px;border-radius:13px;
-  border:1px dashed rgba(192,95,60,.5);background:rgba(192,95,60,.07);
-  color:var(--terracotta-deep);font-size:13px;font-weight:800;
+  margin-top:10px;padding:13px 14px;border-radius:13px;
+  border:1px solid rgba(192,95,60,.45);
+  background:linear-gradient(135deg,var(--terracotta),#A84A2B);
+  color:#FFF8EF;font-size:13.5px;font-weight:800;letter-spacing:-.2px;
+  box-shadow:0 8px 18px -10px rgba(156,69,39,.75);
 }
-.pickle-link:active{background:rgba(192,95,60,.14);}
+.pickle-link:active{opacity:.9;transform:translateY(1px);}
+
+/* ================= 교통편 자동 추천 ================= */
+.reco-hint{
+  margin-top:9px;padding:9px 11px;border-radius:12px;
+  border:1px solid rgba(192,95,60,.24);background:rgba(192,95,60,.08);
+  font-size:11.5px;font-weight:700;line-height:1.55;letter-spacing:-.15px;
+  color:var(--terracotta-deep);word-break:keep-all;
+}
+.reco-hint.is-muted{
+  border-color:var(--line);background:rgba(42,33,28,.045);
+  color:var(--ink-faint);font-weight:600;
+}
+.reco-apply{
+  display:inline-flex;align-items:center;margin-left:3px;padding:2px 8px;border-radius:999px;
+  border:0;background:var(--terracotta);color:#FFF8EF;font-size:10.5px;font-weight:800;
+  vertical-align:1px;
+}
+.reco-apply:active{opacity:.85;}
+.mode-chip.is-reco{border-color:rgba(192,95,60,.5);background:rgba(192,95,60,.08);}
+.mode-chip.is-reco[aria-pressed="true"]{border-color:transparent;background:var(--ink);}
+.mode-chip .reco-tag{
+  font-size:9px;font-weight:800;color:#FFF8EF;background:var(--terracotta);
+  border-radius:5px;padding:1px 4px;margin-left:1px;letter-spacing:-.1px;
+}
+.mode-chip[aria-pressed="true"] .reco-tag{background:var(--amber);color:#3B2416;}
+.transit-card .tc-reason{
+  margin-top:4px;font-size:11px;font-weight:600;line-height:1.45;
+  color:var(--terracotta-deep);word-break:keep-all;
+}
+.transit-card .tc-suggest{
+  margin-top:4px;font-size:10.5px;color:var(--ink-soft);line-height:1.45;
+  font-variant-numeric:tabular-nums;word-break:keep-all;
+}
+.transit-card .tc-badge-reco{color:#7A3418;background:rgba(231,162,76,.32);}
+.transit-card .tc-pickle{
+  grid-column:1 / -1;display:flex;align-items:center;justify-content:center;gap:6px;
+  padding:10px 12px;border-radius:11px;text-decoration:none;
+  border:1px solid rgba(192,95,60,.45);
+  background:linear-gradient(135deg,var(--terracotta),#A84A2B);
+  color:#FFF8EF;font-size:12.5px;font-weight:800;letter-spacing:-.2px;
+  box-shadow:0 8px 18px -12px rgba(156,69,39,.8);
+}
+.transit-card .tc-pickle:active{opacity:.9;}
+.transit-card .tc-actions .bc-btn-reco{
+  background:rgba(192,95,60,.14);border-color:rgba(192,95,60,.4);color:var(--terracotta-deep);
+}
 
 /* ================= 일자 탭 ================= */
 .day-tabs-wrap{
