@@ -110,6 +110,18 @@
         </div>
         <div class="trip-list" id="trip-list"></div>
       </section>
+
+      <div class="trip-io" id="trip-io" aria-label="일정 파일 가져오기와 내보내기">
+        <button type="button" class="io-btn" id="btn-import-trip">
+          <span class="io-ico" aria-hidden="true">📥</span>
+          <span>일정 파일 가져오기 <i>(.json)</i></span>
+        </button>
+        <button type="button" class="io-btn" id="btn-export-trip">
+          <span class="io-ico" aria-hidden="true">📤</span>
+          <span>일정 내보내기 <i>(.json)</i></span>
+        </button>
+        <input type="file" id="import-file" class="io-file" accept=".json,application/json" tabindex="-1" aria-hidden="true">
+      </div>
     </section>
 
     <!-- ================= 일정 (코스) ================= -->

@@ -356,6 +356,15 @@
       navigate('trip');
     });
 
+    const importBtn = $('#btn-import-trip');
+    const importInput = $('#import-file');
+    if (importBtn && importInput) {
+      importBtn.addEventListener('click', () => { importInput.value = ''; importInput.click(); });
+      importInput.addEventListener('change', () => handleImportFile(importInput));
+    }
+    const exportBtn = $('#btn-export-trip');
+    if (exportBtn) exportBtn.addEventListener('click', exportActiveTrip);
+
     $('#btn-install-top').addEventListener('click', () => openInstallModal());
     $('#btn-install-inline').addEventListener('click', () => openInstallModal());
     const dismiss = $('#install-hint-dismiss');
@@ -548,7 +557,7 @@
         <div class="th-stats">
           <span><b>${total}</b>곳 코스</span>
           <span><b>${visited}</b>곳 방문</span>
-          <span><b>${trip.bookings.filter((b) => b.status === 'done').length}</b>건 예약</span>
+          <span><b>${trip.bookings.filter((b) => b.status === 'done').length}</b>건 예약 체크</span>
         </div>
         <div class="th-progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
         <div class="th-actions">
@@ -1136,8 +1145,9 @@
         <p class="eyebrow">${esc(trip.emoji)} ${esc(trip.destination)} · ${fmtShort(trip.startDate)} ~ ${fmtShort(trip.endDate)}</p>
         <h1>예약 허브</h1>
         <p>숙소 · 교통 · 식당을 한 곳에서 확인하고, 예약 사이트로 바로 이동하세요.</p>
+        <div class="book-note">📝 실제 예약은 아래 사이트에서 진행한 뒤, 완료 여부만 직접 체크해 두는 메모예요. 여기서 누르는 버튼은 예약이 아니라 내 체크 표시예요.</div>
         <div class="book-summary">
-          <div class="bs"><b>${done}/${all.length}</b><span>예약 완료</span></div>
+          <div class="bs"><b>${done}/${all.length}</b><span>예약 체크</span></div>
           <div class="bs"><b>${trip.days.reduce((s, d) => s + d.spots.length, 0)}</b><span>코스 장소</span></div>
           <div class="bs"><b>${cost ? (cost >= 10000 ? Math.round(cost / 10000).toLocaleString('ko-KR') + '만' : cost.toLocaleString('ko-KR') + '원') : '-'}</b><span>예상 비용</span></div>
         </div>
@@ -1183,8 +1193,8 @@
           <button type="button" class="bi-mini danger" data-book-act="del">삭제</button>
         </div>
       </div>
-      <button type="button" class="status-chip ${b.status === 'done' ? 'done' : ''}" data-book-act="toggle">
-        ${b.status === 'done' ? '완료 ✓' : '예약 전'}
+      <button type="button" class="status-chip ${b.status === 'done' ? 'done' : ''}" data-book-act="toggle" aria-label="예약 체크 상태 바꾸기">
+        ${b.status === 'done' ? '체크: 예약함 ✓' : '체크: 예약 전'}
       </button>
     </div>`;
   }
@@ -1203,7 +1213,7 @@
       if (act.dataset.bookAct === 'toggle') {
         b.status = b.status === 'done' ? 'todo' : 'done';
         save(); renderBookings();
-        toast(b.status === 'done' ? `${b.title} 예약 완료` : '예약 전으로 바꿨어요');
+        toast(b.status === 'done' ? `${b.title} · 예약함 ✓ (체크)` : `${b.title} · 예약 전 (체크)`);
       }
       if (act.dataset.bookAct === 'edit') return openBookingForm(b.type, b.id);
       if (act.dataset.bookAct === 'del') {
@@ -1269,10 +1279,10 @@
           <textarea id="bk-memo" placeholder="체크인 15시, 조식 포함, 취소 마감일…">${esc(editing ? editing.memo || '' : '')}</textarea>
         </div>
         <div class="field">
-          <label>상태</label>
+          <label>예약 체크 (직접 확인용)</label>
           <div class="chip-row" id="bs-chips">
-            <button type="button" class="style-chip" data-bs="todo" aria-pressed="${!editing || editing.status !== 'done'}">예약 전</button>
-            <button type="button" class="style-chip" data-bs="done" aria-pressed="${!!editing && editing.status === 'done'}">예약 완료</button>
+            <button type="button" class="style-chip" data-bs="todo" aria-pressed="${!editing || editing.status !== 'done'}">체크: 예약 전</button>
+            <button type="button" class="style-chip" data-bs="done" aria-pressed="${!!editing && editing.status === 'done'}">체크: 예약함 ✓</button>
           </div>
         </div>
         <div class="form-actions">
@@ -1316,6 +1326,233 @@
         toast(editing ? '예약 정보를 저장했어요' : `${title} 추가`);
       });
     });
+  }
+
+  /* ============================================================
+     일정 파일 가져오기 · 내보내기 (JSON)
+     ============================================================ */
+  function normalizeImportedTrip(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const destination = String(raw.destination == null ? '' : raw.destination).trim();
+    if (!destination) return null;
+    if (!Array.isArray(raw.days) || !raw.days.length) return null;
+    const startRaw = parseISO(raw.startDate) ? raw.startDate : null;
+    const days = raw.days.map((d, i) => {
+      const dd = d && typeof d === 'object' ? d : {};
+      const date = parseISO(dd.date) ? dd.date
+        : (startRaw ? toISO(addDays(parseISO(startRaw), i)) : todayISO());
+      const spots = (Array.isArray(dd.spots) ? dd.spots : [])
+        .filter((s) => s && typeof s === 'object' && String(s.name == null ? '' : s.name).trim())
+        .map((s) => {
+          const lat = s.lat != null && s.lat !== '' && !Number.isNaN(Number(s.lat)) ? Number(s.lat) : null;
+          const lng = s.lng != null && s.lng !== '' && !Number.isNaN(Number(s.lng)) ? Number(s.lng) : null;
+          return {
+            id: String(s.id || uid()),
+            name: String(s.name).trim(),
+            cat: String(s.cat || '관광'),
+            tags: Array.isArray(s.tags) ? s.tags.map((x) => String(x)) : [],
+            min: Number(s.min) > 0 ? Number(s.min) : 60,
+            lat, lng,
+            tip: String(s.tip == null ? '' : s.tip),
+            memo: String(s.memo == null ? '' : s.memo),
+            visited: !!s.visited,
+            source: String(s.source || 'curated')
+          };
+        });
+      return {
+        id: String(dd.id || uid()),
+        area: String(dd.area == null ? '' : dd.area).trim() || `${destination} ${i + 1}일차`,
+        date,
+        spots
+      };
+    });
+    const startDate = startRaw || days[0].date;
+    const lastDayDate = parseISO(days[days.length - 1].date) ? days[days.length - 1].date : startDate;
+    const endDate = parseISO(raw.endDate) ? raw.endDate : lastDayDate;
+    const style = (window.TRAVEL_STYLES || []).some((s) => s.key === raw.style) ? raw.style : 'couple';
+    const rawBase = raw.base && typeof raw.base === 'object' ? raw.base : null;
+    const base = rawBase && String(rawBase.name == null ? '' : rawBase.name).trim()
+      ? {
+          name: String(rawBase.name).trim(),
+          addr: String(rawBase.addr == null ? '' : rawBase.addr).trim(),
+          checkin: String(rawBase.checkin == null ? '' : rawBase.checkin).trim()
+        }
+      : null;
+    const bookings = (Array.isArray(raw.bookings) ? raw.bookings : [])
+      .filter((b) => b && typeof b === 'object' && String(b.title == null ? '' : b.title).trim())
+      .map((b) => ({
+        id: String(b.id || uid()),
+        type: ['stay', 'transit', 'food'].includes(b.type) ? b.type : 'stay',
+        title: String(b.title).trim(),
+        ref: String(b.ref == null ? '' : b.ref),
+        cost: String(b.cost == null ? '' : b.cost),
+        url: String(b.url == null ? '' : b.url),
+        memo: String(b.memo == null ? '' : b.memo),
+        status: b.status === 'done' ? 'done' : 'todo',
+        createdAt: Number(b.createdAt) || Date.now()
+      }));
+    return {
+      id: String(raw.id || uid()),
+      destKey: raw.destKey && window.TRIP_DATA && window.TRIP_DATA[raw.destKey] ? raw.destKey : null,
+      destination,
+      emoji: String(raw.emoji || '✈️'),
+      startDate,
+      endDate,
+      style,
+      days,
+      base,
+      bookings,
+      createdAt: Number(raw.createdAt) || Date.now()
+    };
+  }
+
+  function parseImportedTrips(text) {
+    let data;
+    try { data = JSON.parse(String(text || '').replace(/^\uFEFF/, '')); }
+    catch (e) { return { error: 'JSON 파일을 읽을 수 없어요. 트립메이트에서 내보낸 .json 파일을 골라 주세요.' }; }
+    let list = null;
+    if (Array.isArray(data)) list = data;
+    else if (data && Array.isArray(data.trips)) list = data.trips;
+    else if (data && typeof data === 'object') list = [data];
+    if (!list || !list.length) return { error: '가져올 여행 일정이 없어요.' };
+    const trips = list.map(normalizeImportedTrip).filter(Boolean);
+    if (!trips.length) return { error: '가져올 수 있는 일정이 없어요. 목적지(destination)와 일자(days)가 들어 있는지 확인해 주세요.' };
+    return { trips };
+  }
+
+  function readFileText(file) {
+    if (file && typeof file.text === 'function') return file.text();
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(reader.error || new Error('read failed'));
+      reader.readAsText(file, 'utf-8');
+    });
+  }
+
+  function downloadTripJson(fileName, trips) {
+    const payload = {
+      app: 'tripmate',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      trips
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      try { a.remove(); } catch (e) {}
+      try { URL.revokeObjectURL(url); } catch (e) {}
+    }, 2000);
+  }
+
+  function exportActiveTrip() {
+    const trips = state.trips.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    if (!trips.length) { toast('내보낼 일정이 없어요'); return; }
+    const active = getTrip() || trips[0];
+    if (trips.length === 1) {
+      downloadTripJson('tripmate-trip.json', [active]);
+      toast('일정 파일을 내보냈어요');
+      return;
+    }
+    openSheet(`
+      <div class="sheet-head">
+        <div><h2>일정 내보내기</h2><p class="sheet-sub">JSON 파일로 저장해 두고 다른 기기에서 불러올 수 있어요.</p></div>
+        <button type="button" class="close-x" data-close aria-label="닫기">✕</button>
+      </div>
+      <div class="action-list">
+        <button type="button" class="action-row" data-export="active">
+          <span class="ar-ico" aria-hidden="true">📤</span>
+          <span>현재 여행 · ${esc(active.destination)} (${fmtShort(active.startDate)} ~ ${fmtShort(active.endDate)})</span>
+          <span class="chev">›</span>
+        </button>
+        <button type="button" class="action-row" data-export="all">
+          <span class="ar-ico" aria-hidden="true">🗂️</span>
+          <span>모든 여행 · ${trips.length}개</span>
+          <span class="chev">›</span>
+        </button>
+      </div>`, (root) => {
+      $$('[data-export]', root).forEach((b) => b.addEventListener('click', () => {
+        const which = b.dataset.export;
+        closeOverlays();
+        if (which === 'all') {
+          downloadTripJson('tripmate-all-trips.json', trips);
+          toast(`${trips.length}개 여행을 내보냈어요`);
+        } else {
+          downloadTripJson('tripmate-trip.json', [active]);
+          toast('일정 파일을 내보냈어요');
+        }
+      }));
+    });
+  }
+
+  function applyImportedTrips(trips, mode) {
+    let firstId = null;
+    trips.forEach((incoming) => {
+      const idx = state.trips.findIndex((t) => t.id === incoming.id);
+      let saved;
+      if (idx >= 0 && mode === 'replace') {
+        saved = incoming;
+        state.trips[idx] = saved;
+      } else {
+        saved = idx >= 0 ? Object.assign({}, incoming, { id: uid(), createdAt: Date.now() }) : incoming;
+        state.trips.unshift(saved);
+      }
+      if (!firstId) firstId = saved.id;
+    });
+    if (firstId) state.activeTripId = firstId;
+    save();
+    dayFilter = 'all';
+    toast('코스를 불러왔어요!');
+    navigate('trip');
+  }
+
+  function requestImportDialog(trips) {
+    const ids = new Set(state.trips.map((t) => t.id));
+    const conflicts = trips.filter((t) => ids.has(t.id));
+    if (!conflicts.length) { applyImportedTrips(trips, 'add'); return; }
+    const msg = trips.length === 1
+      ? `"${esc(conflicts[0].destination)}" (${fmtShort(conflicts[0].startDate)} ~ ${fmtShort(conflicts[0].endDate)}) 일정이 이미 저장돼 있어요. 어떻게 할까요?`
+      : `가져온 일정 ${trips.length}개 중 ${conflicts.length}개가 이미 저장된 여행과 같아요. 어떻게 할까요?`;
+    openModal(`
+      <div class="modal-head">
+        <div><h2>이미 있는 여행이에요</h2><p class="modal-sub">${msg}</p></div>
+        <button type="button" class="close-x" data-close aria-label="닫기">✕</button>
+      </div>
+      <div class="action-list">
+        <button type="button" class="action-row" id="imp-replace">
+          <span class="ar-ico" aria-hidden="true">♻️</span><span>같은 여행 덮어쓰기</span><span class="chev">›</span>
+        </button>
+        <button type="button" class="action-row" id="imp-new">
+          <span class="ar-ico" aria-hidden="true">➕</span><span>새 여행으로 추가</span><span class="chev">›</span>
+        </button>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn-secondary" data-close>취소</button>
+      </div>`, (root) => {
+      $('#imp-replace', root).addEventListener('click', () => { closeOverlays(); applyImportedTrips(trips, 'replace'); });
+      $('#imp-new', root).addEventListener('click', () => { closeOverlays(); applyImportedTrips(trips, 'add'); });
+    });
+  }
+
+  async function handleImportFile(input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    try {
+      const text = await readFileText(file);
+      input.value = '';
+      const result = parseImportedTrips(text);
+      if (result.error) { toast(result.error); return; }
+      requestImportDialog(result.trips);
+    } catch (e) {
+      input.value = '';
+      toast('일정 파일을 읽지 못했어요');
+    }
   }
 
   /* ============================================================
