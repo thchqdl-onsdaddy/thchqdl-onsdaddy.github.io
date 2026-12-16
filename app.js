@@ -1391,6 +1391,7 @@
           <span class="num">Day ${idx + 1}</span>
           <span class="date">${fmtDate(day.date)}</span>
           <button type="button" class="day-start-pill" data-act="day-start" data-day="${day.id}" aria-label="Day ${idx + 1} 시작 시각 변경, 현재 ${padTime(startMin)} 시작">🕒 ${padTime(startMin)} 시작</button>
+          <button type="button" class="day-map-btn" data-act="day-map" data-day="${day.id}" aria-label="Day ${idx + 1} ${esc(day.area)} 코스 지도 보기">🗺️ 코스 지도</button>
           <span class="area">${esc(day.area)}</span>
         </div>
         <div class="day-progress${dayTotal && dayVisited === dayTotal ? ' is-complete' : ''}" role="progressbar" aria-label="Day ${idx + 1} 방문 진행률" aria-valuenow="${dayPct}" aria-valuemin="0" aria-valuemax="100">
@@ -1408,6 +1409,251 @@
         </div>
       </div>
     </section>`;
+  }
+
+  /* ---------------- 일자별 코스 지도 ---------------- */
+  let dayMapSvgSeq = 0;
+  function dayMapData(trip, day) {
+    const idx = trip.days.indexOf(day);
+    const startMin = dayStartMin(day, idx);
+    const times = computeSchedule(day.spots, startMin);
+    const pts = [];
+    day.spots.forEach((spot, i) => {
+      if (spot == null || spot.lat == null || spot.lng == null || spot.lat === '' || spot.lng === '') return;
+      const lat = Number(spot.lat), lng = Number(spot.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
+      pts.push({
+        spot, num: pts.length + 1, lat, lng,
+        time: fmtTime(times[i] == null ? startMin : times[i]),
+        name: spot.name || '이름 없는 장소', cat: spot.cat || '장소'
+      });
+    });
+    return { idx, dayNum: idx + 1, startMin, times, pts };
+  }
+
+  function dayMapGoogleUrl(pts) {
+    return 'https://www.google.com/maps/dir/' + pts.map((p) => `${p.lat},${p.lng}`).join('/');
+  }
+
+  function dayMapSvg(pts, label) {
+    const W = 340, H = 226, PAD = 34;
+    const gid = `dm-grid-${++dayMapSvgSeq}`;
+    const lats = pts.map((p) => p.lat), lngs = pts.map((p) => p.lng);
+    const minLat = Math.min.apply(null, lats), maxLat = Math.max.apply(null, lats);
+    const minLng = Math.min.apply(null, lngs), maxLng = Math.max.apply(null, lngs);
+    const kx = Math.cos(((minLat + maxLat) / 2) * Math.PI / 180) || 1;
+    const spanX = Math.abs((maxLng - minLng) * kx), spanY = Math.abs(maxLat - minLat);
+    const innerW = W - PAD * 2, innerH = H - PAD * 2;
+    const scales = [];
+    if (spanX > 1e-9) scales.push(innerW / spanX);
+    if (spanY > 1e-9) scales.push(innerH / spanY);
+    const sc = scales.length ? Math.min.apply(null, scales) : 1;
+    const cLng = (minLng + maxLng) / 2, cLat = (minLat + maxLat) / 2;
+    const xy = pts.map((p) => ({
+      p,
+      x: W / 2 + (p.lng - cLng) * kx * sc,
+      y: H / 2 - (p.lat - cLat) * sc
+    }));
+    const px = (n) => Math.round(n * 10) / 10;
+    const linePts = xy.map((q) => `${px(q.x)},${px(q.y)}`).join(' ');
+    const route = xy.length > 1
+      ? `<polyline class="dm-route-under" points="${linePts}" fill="none" stroke="#FBF5EA" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>`
+        + `<polyline class="dm-route-line" points="${linePts}" fill="none" stroke="#C05F3C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5" opacity=".9"/>`
+      : '';
+    const pins = xy.map((q, i) => {
+      const p = q.p;
+      return `<g class="dm-pin" data-day-map-stop="${i}" tabindex="0" role="button" aria-label="${p.num}. ${esc(p.name)} · ${esc(p.time)} · ${esc(p.cat)}">
+          <circle class="dm-pin-halo" cx="${px(q.x)}" cy="${px(q.y)}" r="16" fill="transparent"/>
+          <circle class="dm-pin-dot" cx="${px(q.x)}" cy="${px(q.y)}" r="12" fill="#C05F3C" stroke="#FFF8EE" stroke-width="2.5"/>
+          <text class="dm-pin-num" x="${px(q.x)}" y="${px(q.y)}" text-anchor="middle" dominant-baseline="central" font-size="11.5" font-weight="800" fill="#FFF8EE">${p.num}</text>
+          <title>${p.num}. ${esc(p.name)} · ${esc(p.time)} · ${esc(p.cat)}</title>
+        </g>`;
+    }).join('');
+    return `<svg class="day-map-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
+        <defs>
+          <pattern id="${gid}" width="28" height="28" patternUnits="userSpaceOnUse">
+            <path d="M 28 0 L 0 0 0 28" fill="none" stroke="rgba(42,33,28,.07)" stroke-width="1"/>
+          </pattern>
+        </defs>
+        <rect x="0.75" y="0.75" width="${W - 1.5}" height="${H - 1.5}" rx="16" fill="#FBF5EA"/>
+        <rect x="0.75" y="0.75" width="${W - 1.5}" height="${H - 1.5}" rx="16" fill="url(#${gid})" stroke="rgba(192,95,60,.18)" stroke-width="1.5"/>
+        <g class="dm-compass" transform="translate(${W - 26}, 26)" aria-hidden="true">
+          <circle r="14" fill="#FFFDF8" stroke="rgba(42,33,28,.14)" stroke-width="1"/>
+          <path d="M0 -9 L4.2 2.5 L0 -0.4 L-4.2 2.5 Z" fill="#2A211C"/>
+          <text y="10.5" text-anchor="middle" font-size="6.5" font-weight="800" fill="#6C5A4E">N</text>
+        </g>
+        ${route}
+        ${pins}
+      </svg>`;
+  }
+
+  function dayMapChips(pts) {
+    return pts.map((p, i) => `<button type="button" class="day-map-chip" data-day-map-stop="${i}" aria-pressed="${i === 0}"><span class="dm-chip-n">${p.num}.</span> ${esc(p.name)}</button>`).join('');
+  }
+
+  function dayMapEmptyHtml(title, closeBtn) {
+    return `
+      <div class="modal-head">
+        <div><h2>${esc(title)}</h2><p class="modal-sub">좌표가 있는 장소가 아직 없어요.<br>장소를 추가하거나 위치를 확인하면 이 날의 코스 지도를 보여드릴게요.</p></div>
+        ${closeBtn}
+      </div>
+      <div class="day-map-empty"><span aria-hidden="true">🗺️</span><p>지도에 표시할 수 있는 장소가 없습니다.</p></div>
+      <div class="form-actions"><button type="button" class="btn-secondary" data-close style="flex:1">닫기</button></div>`;
+  }
+
+  let leafletLoadPromise = null;
+  function loadLeaflet() {
+    if (window.L) return Promise.resolve(window.L);
+    if (leafletLoadPromise) return leafletLoadPromise;
+    leafletLoadPromise = new Promise((resolve, reject) => {
+      if (!document.querySelector('link[data-daymap-leaflet]')) {
+        const css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+        css.setAttribute('data-daymap-leaflet', '1');
+        document.head.appendChild(css);
+      }
+      let settled = false;
+      let timer = null;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (ok && window.L) resolve(window.L);
+        else {
+          leafletLoadPromise = null;
+          const bad = document.querySelector('script[data-daymap-leaflet]');
+          if (bad) bad.remove();
+          reject(new Error('leaflet-unavailable'));
+        }
+      };
+      timer = setTimeout(() => done(false), 5000);
+      const existing = document.querySelector('script[data-daymap-leaflet]');
+      if (existing) {
+        existing.addEventListener('load', () => done(true));
+        existing.addEventListener('error', () => done(false));
+      } else {
+        const s = document.createElement('script');
+        s.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+        s.async = true;
+        s.setAttribute('data-daymap-leaflet', '1');
+        s.addEventListener('load', () => done(true));
+        s.addEventListener('error', () => done(false));
+        document.head.appendChild(s);
+      }
+    });
+    return leafletLoadPromise;
+  }
+
+  function openDayMapModal(trip, day) {
+    const info = dayMapData(trip, day);
+    const dayNum = info.dayNum, pts = info.pts;
+    const title = `Day ${dayNum} · ${day.area} 코스 지도`;
+    const closeBtn = '<button type="button" class="close-x" data-close aria-label="닫기">✕</button>';
+    if (!pts.length) { openModal(dayMapEmptyHtml(title, closeBtn)); return; }
+    const url = dayMapGoogleUrl(pts);
+    const sub = `방문 순서대로 ${pts.length}곳을 이었어요 · 번호를 누르면 장소 정보가 보여요`;
+    const note = pts.length > 10 ? '<p class="day-map-note">구글 지도는 한 번에 약 10곳까지 순서대로 이어 줘요.</p>' : '';
+    const first = pts[0];
+    openModal(`
+      <div class="modal-head">
+        <div><h2>${esc(title)}</h2><p class="modal-sub">${esc(sub)}</p></div>
+        ${closeBtn}
+      </div>
+      <div class="day-map-body">
+        <div class="day-map-leaflet" id="day-map-leaflet" hidden></div>
+        <div class="day-map-svgwrap" id="day-map-fallback">${dayMapSvg(pts, title + ' 경로 도식도')}</div>
+        <p class="day-map-status" id="day-map-status" role="status">온라인 지도를 불러오는 중이에요…</p>
+        <p class="day-map-selected" id="day-map-selected" aria-live="polite">${first.num}. ${esc(first.name)} · ${esc(first.time)} · ${esc(first.cat)}</p>
+        <div class="day-map-stops" id="day-map-stops" role="group" aria-label="방문 순서">${dayMapChips(pts)}</div>
+        <a class="btn-primary day-map-google" id="day-map-google" href="${esc(url)}"${EXT_LINK_ATTRS}>구글 지도로 전체 경로 열기 ↗</a>
+        ${note}
+      </div>`, (root) => {
+      root.classList.add('modal-daymap');
+      const fallbackBox = $('#day-map-fallback', root);
+      const leafletEl = $('#day-map-leaflet', root);
+      const statusEl = $('#day-map-status', root);
+      const selectedEl = $('#day-map-selected', root);
+      const stopsEl = $('#day-map-stops', root);
+      const chips = $$('.day-map-chip', root);
+      const pins = $$('.dm-pin', root);
+      let map = null;
+      let markers = [];
+      let active = 0;
+      const setActive = (i, opts) => {
+        if (!(i >= 0 && i < pts.length)) return;
+        active = i;
+        chips.forEach((c, j) => c.setAttribute('aria-pressed', String(j === i)));
+        pins.forEach((pn, j) => pn.classList.toggle('is-active', j === i));
+        markers.forEach((m, j) => {
+          const el = m.getElement && m.getElement();
+          const dot = el ? el.querySelector('.day-map-marker') : null;
+          if (dot) dot.classList.toggle('is-active', j === i);
+        });
+        const p = pts[i];
+        if (selectedEl) selectedEl.textContent = `${p.num}. ${p.name} · ${p.time} · ${p.cat}`;
+        if (map && markers[i]) {
+          if (opts && opts.popup) markers[i].openPopup();
+          if (opts && opts.pan) map.setView([p.lat, p.lng], Math.max(map.getZoom(), 15), { animate: true });
+        }
+      };
+      if (stopsEl) stopsEl.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-day-map-stop]');
+        if (!b) return;
+        setActive(Number(b.dataset.dayMapStop), { pan: true, popup: true });
+      });
+      if (fallbackBox) {
+        fallbackBox.addEventListener('click', (e) => {
+          const g = e.target.closest('[data-day-map-stop]');
+          if (g) setActive(Number(g.dataset.dayMapStop));
+        });
+        fallbackBox.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          const g = e.target.closest('[data-day-map-stop]');
+          if (!g) return;
+          e.preventDefault();
+          setActive(Number(g.dataset.dayMapStop));
+        });
+      }
+      setActive(0);
+
+      loadLeaflet().then((L) => {
+        if (!document.body.contains(leafletEl)) return;
+        leafletEl.hidden = false;
+        if (fallbackBox) fallbackBox.hidden = true;
+        if (statusEl) statusEl.hidden = true;
+        map = L.map(leafletEl, { scrollWheelZoom: false, zoomControl: true, attributionControl: true });
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'
+        }).addTo(map);
+        const latlngs = pts.map((p) => [p.lat, p.lng]);
+        if (latlngs.length > 1) {
+          L.polyline(latlngs, { color: '#FFF8EE', weight: 7, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(map);
+          L.polyline(latlngs, { color: '#C05F3C', weight: 4, opacity: 0.92, dashArray: '9 8', lineCap: 'round', lineJoin: 'round' }).addTo(map);
+        }
+        markers = pts.map((p, i) => {
+          const icon = L.divIcon({
+            className: 'day-map-leaflet-icon',
+            html: `<span class="day-map-marker${i === active ? ' is-active' : ''}">${p.num}</span>`,
+            iconSize: [30, 30], iconAnchor: [15, 15], popupAnchor: [0, -16]
+          });
+          const marker = L.marker([p.lat, p.lng], { icon, title: `${p.num}. ${p.name}`, keyboard: true }).addTo(map);
+          marker.bindPopup(`<div class="day-map-pop"><b>${p.num}. ${esc(p.name)}</b><span>${esc(p.time)} · ${esc(p.cat)}</span></div>`);
+          marker.on('click', () => setActive(i));
+          return marker;
+        });
+        if (latlngs.length > 1) map.fitBounds(L.latLngBounds(latlngs), { padding: [38, 38], maxZoom: 16 });
+        else map.setView(latlngs[0], 15);
+        setTimeout(() => { try { map.invalidateSize(); } catch (e) {} }, 80);
+      }).catch(() => {
+        if (!document.body.contains(leafletEl)) return;
+        leafletEl.hidden = true;
+        if (fallbackBox) fallbackBox.hidden = false;
+        if (statusEl) { statusEl.hidden = false; statusEl.textContent = '온라인 지도를 불러오지 못해 경로 도식으로 보여드려요.'; }
+      });
+    });
   }
 
   function openDayStartModal(trip, day) {
@@ -1500,6 +1746,11 @@
     const ctx = spotId ? findSpot(dayId || (spotEl && spotEl.dataset.day), spotId) : {};
 
     if (act === 'add-spot') return openSpotForm(dayId);
+    if (act === 'day-map') {
+      const day = trip.days.find((d) => d.id === dayId);
+      if (day) return openDayMapModal(trip, day);
+      return;
+    }
     if (act === 'day-start') {
       const day = trip.days.find((d) => d.id === dayId);
       if (day) return openDayStartModal(trip, day);

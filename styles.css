@@ -995,3 +995,79 @@ input,select,textarea{font-size:16px;}
 @media (min-width:900px){
   .app-shell{max-width:560px;}
 }
+
+/* ================= 일자별 코스 지도 모달 ================= */
+.day-map-btn{
+  flex:none;display:inline-flex;align-items:center;gap:3px;
+  border:1px solid rgba(108,122,84,.38);background:rgba(108,122,84,.1);color:#4F5B3C;
+  border-radius:99px;padding:3px 9px;font-size:10.5px;font-weight:800;letter-spacing:-.1px;
+  line-height:1.25;white-space:nowrap;
+}
+.day-map-btn:active{background:rgba(108,122,84,.2);}
+.modal.modal-daymap{max-width:520px;padding-bottom:calc(16px + var(--safe-bottom));}
+.day-map-body{min-width:0;}
+.day-map-leaflet{
+  position:relative;z-index:0;width:100%;height:292px;border-radius:16px;
+  border:1px solid var(--line);background:#EFE7DA;overflow:hidden;
+}
+.day-map-leaflet .leaflet-container{font-family:var(--font-sans);}
+.day-map-leaflet-icon{background:transparent;border:0;}
+.day-map-marker{
+  display:flex;align-items:center;justify-content:center;
+  width:30px;height:30px;border-radius:50%;
+  background:var(--terracotta);color:#FFF8EE;border:2.5px solid #FFF8EE;
+  box-shadow:0 4px 10px -3px rgba(42,33,28,.55);
+  font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;
+  transition:transform .15s ease, background .15s ease, box-shadow .15s ease;
+}
+.day-map-marker.is-active{
+  background:var(--ink);color:#FFE8C8;transform:scale(1.16);
+  box-shadow:0 0 0 3px rgba(231,162,76,.6), 0 5px 13px -2px rgba(42,33,28,.6);
+}
+.day-map-pop{font-family:var(--font-sans);min-width:130px;max-width:210px;}
+.day-map-pop b{display:block;font-size:13px;font-weight:800;letter-spacing:-.3px;color:var(--ink);line-height:1.35;}
+.day-map-pop span{display:block;margin-top:3px;font-size:11px;font-weight:600;color:var(--ink-soft);}
+.day-map-leaflet .leaflet-popup-content{margin:11px 13px;}
+.day-map-leaflet .leaflet-popup-content-wrapper{border-radius:13px;box-shadow:0 12px 28px -12px rgba(42,33,28,.55);}
+.day-map-leaflet .leaflet-control-attribution{font-size:9px;background:rgba(255,253,248,.82);}
+.day-map-leaflet .leaflet-bar a{color:var(--ink);}
+.day-map-svgwrap{
+  border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#FBF5EA;
+  box-shadow:var(--shadow-sm);
+}
+.day-map-svg{display:block;width:100%;height:auto;}
+.day-map-svg .dm-pin{cursor:pointer;outline:none;}
+.day-map-svg .dm-pin-dot{transition:fill .15s ease, stroke .15s ease;}
+.day-map-svg .dm-pin.is-active .dm-pin-dot{fill:var(--ink);stroke:#E7A24C;stroke-width:3;}
+.day-map-svg .dm-pin.is-active .dm-pin-num{fill:#FFE8C8;}
+.day-map-svg .dm-pin:focus-visible .dm-pin-dot{stroke:var(--ink);stroke-width:3;}
+.day-map-svg .dm-pin:active .dm-pin-dot{fill:var(--terracotta-deep);}
+.day-map-status{
+  margin-top:8px;font-size:10.5px;font-weight:700;color:var(--ink-faint);
+  display:flex;align-items:center;gap:5px;
+}
+.day-map-status::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--amber);flex:none;}
+.day-map-selected{
+  margin-top:10px;font-size:11.5px;font-weight:800;color:var(--terracotta-deep);
+  background:rgba(192,95,60,.08);border:1px solid rgba(192,95,60,.16);
+  border-radius:10px;padding:8px 10px;line-height:1.45;word-break:keep-all;
+}
+.day-map-stops{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;}
+.day-map-chip{
+  display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  border:1px solid var(--line);background:#FFFCF4;border-radius:999px;
+  padding:6px 11px;font-size:11.5px;font-weight:700;color:var(--ink-soft);line-height:1.3;
+}
+.day-map-chip:active{background:var(--cream-2);}
+.day-map-chip .dm-chip-n{font-weight:800;color:var(--terracotta);margin-right:2px;font-variant-numeric:tabular-nums;}
+.day-map-chip[aria-pressed="true"]{border-color:var(--terracotta);background:rgba(192,95,60,.1);color:var(--terracotta-deep);}
+.day-map-chip[aria-pressed="true"] .dm-chip-n{color:var(--ink);}
+.day-map-google{margin-top:14px;text-decoration:none;}
+.day-map-note{margin-top:8px;font-size:10.5px;line-height:1.5;color:var(--ink-faint);text-align:center;}
+.day-map-empty{
+  display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;
+  padding:26px 12px;border:1px dashed var(--line-strong);border-radius:16px;
+  color:var(--ink-faint);font-size:12px;
+}
+.day-map-empty span{font-size:30px;line-height:1;}
+#day-map-frame{display:block;width:100%;height:200px;border:0;border-radius:12px;margin-top:12px;background:#EFE7DA;}
