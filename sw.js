@@ -1,4 +1,4 @@
-const CACHE = 'tripmate-shell-v1.4.0';
+const CACHE = 'tripmate-shell-v1.4.1';
 const SHELL = [
   './',
   './index.html',

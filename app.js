@@ -1293,8 +1293,11 @@
       const next = day.spots[i + 1] || null;
       const dist = next ? haversine(spot, next) : 0;
       const mins = next ? travelMin(spot, next) : 0;
+      const farModeLabel = (trip.transit && trip.transit.mode === 'car') || trip.destKey === 'jeju' ? '차량' : '차·대중교통';
       const moveLabel = next
-        ? (dist && dist < 1300 ? `도보 ${mins}분 · 약 ${dist < 1000 ? Math.round(dist / 10) * 10 + 'm' : (dist / 1000).toFixed(1) + 'km'}` : `이동 ${mins}분`)
+        ? (dist && dist < 1300
+          ? `도보 ${mins}분 · 약 ${dist < 1000 ? Math.round(dist / 10) * 10 + 'm' : (dist / 1000).toFixed(1) + 'km'}`
+          : `${farModeLabel} ${mins}분${dist ? ` · 약 ${(dist / 1000).toFixed(1)}km` : ''}`)
         : '';
       const tags = (spot.tags || []).slice(0, 3).map((t) => `<span class="tag">${esc(t)}</span>`).join('')
         + (spot.placeholder ? '<span class="tag tag-muted">찾아서 채우기</span>' : '');
